@@ -120,7 +120,8 @@ public sealed class MapperConfiguration
         }
 
         _globalConverters = new Execution.TypeConversionRegistry(
-            expr.GetGlobalConverters(), expr.GetEnumMapping(), _typeMaps.Values);
+            expr.GetGlobalConverters(), expr.GetEnumMapping(),
+            expr.AllowNullCollections, expr.InitializeUnmatchedCollections, _typeMaps.Values);
 
         ResolveIncludeAllDerived();
 
