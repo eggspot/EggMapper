@@ -378,6 +378,8 @@ internal static class ExpressionBuilder
             {
                 if (elemFlatGroups.TryAdd(destProp, srcDetails)) continue;
                 if (ReflectionHelper.HasFlattenedSource(destProp.Name, srcDetails)) return null;
+                var emptyInit = BuildEnsureCollectionInitializedExpr(elemDestVar, destProp, globalConverters);
+                if (emptyInit != null) elemStmts.Add(emptyInit);
                 continue;
             }
 
@@ -1402,6 +1404,13 @@ internal static class ExpressionBuilder
         if (ReflectionHelper.IsCollectionType(srcType) || ReflectionHelper.IsCollectionType(destType))
             return null;
 
+        var emptyDictionaryType = destType.IsAssignableFrom(srcType)
+            ? FindEmptyCollectionTypeForNullSource(destType, globalConverters)
+            : null;
+        if (emptyDictionaryType != null)
+            return Expression.Assign(destAccess,
+                Expression.Coalesce(Expression.Convert(srcAccess, destType), BuildEmptyCollectionAsExpr(emptyDictionaryType, destType)));
+
         if (srcType == destType)
             return Expression.Assign(destAccess, srcAccess);
 
@@ -1545,7 +1554,8 @@ internal static class ExpressionBuilder
             {
                 var nestedAccess = Expression.Property(navAccess, nestedProp);
                 var destAccess = Expression.Property(dVar, destProp);
-                stmts.Add(BuildFlattenedAssignExpr(nestedAccess, destAccess, nestedProp.PropertyType, destProp.PropertyType, conversions));
+                var assign = TryBuildFlattenedAssignExpr(nestedAccess, destAccess, nestedProp.PropertyType, destProp.PropertyType, conversions);
+                if (assign != null) stmts.Add(assign);
             }
             return;
         }
@@ -1558,10 +1568,13 @@ internal static class ExpressionBuilder
         {
             var nestedAccess = Expression.Property(navVar, nestedProp);
             var destAccess = Expression.Property(dVar, destProp);
-            innerStmts.Add(BuildFlattenedAssignExpr(nestedAccess, destAccess, nestedProp.PropertyType, destProp.PropertyType, conversions));
-            var nullValue = BuildNullFlattenedCollectionExpr(destProp.PropertyType, conversions);
-            if (nullValue != null) nullNavStmts.Add(Expression.Assign(destAccess, nullValue));
+            var assign = TryBuildFlattenedAssignExpr(nestedAccess, destAccess, nestedProp.PropertyType, destProp.PropertyType, conversions);
+            if (assign == null) continue;
+            innerStmts.Add(assign);
+            nullNavStmts.Add(Expression.Assign(destAccess, BuildNullFlattenedValueExpr(destProp.PropertyType, conversions)));
         }
+
+        if (innerStmts.Count == 0) return;
 
         var navIsNotNull = Expression.ReferenceNotEqual(
             Expression.Convert(navVar, typeof(object)),
@@ -1569,33 +1582,39 @@ internal static class ExpressionBuilder
         stmts.Add(Expression.Block(
             new[] { navVar },
             Expression.Assign(navVar, navAccess),
-            nullNavStmts.Count == 0
-                ? Expression.IfThen(navIsNotNull, Expression.Block(innerStmts))
-                : Expression.IfThenElse(navIsNotNull, Expression.Block(innerStmts), Expression.Block(nullNavStmts))));
+            Expression.IfThenElse(navIsNotNull, Expression.Block(innerStmts), Expression.Block(nullNavStmts))));
     }
 
-    private static Expression BuildFlattenedAssignExpr(
+    private static Expression? TryBuildFlattenedAssignExpr(
         Expression srcExpr, Expression destAccess, Type srcType, Type destType,
         TypeConversionRegistry? conversions = null)
     {
-        var emptyType = FindEmptyFlattenedCollectionType(destType, conversions);
+        var emptyType = FindEmptyCollectionTypeForNullSource(destType, conversions);
         if (emptyType != null)
             return Expression.Assign(destAccess,
-                Expression.Coalesce(Expression.Convert(srcExpr, destType), BuildEmptyFlattenedCollectionExpr(emptyType, destType)));
+                Expression.Coalesce(Expression.Convert(srcExpr, destType), BuildEmptyCollectionAsExpr(emptyType, destType)));
         if (srcType == destType)
             return Expression.Assign(destAccess, srcExpr);
         if (EnumConversion.IsEnumPair(srcType, destType))
-            return Expression.Assign(destAccess, EnumConversion.TryBuild(srcExpr, destType, conversions)!);
-        if (destType.IsAssignableFrom(srcType))
-            return Expression.Assign(destAccess, Expression.Convert(srcExpr, destType));
+        {
+            var enumConversion = EnumConversion.TryBuild(srcExpr, destType, conversions);
+            return enumConversion == null ? null : Expression.Assign(destAccess, enumConversion);
+        }
+        if (ReflectionHelper.IsNullableType(srcType) && destType.IsValueType && !ReflectionHelper.IsNullableType(destType))
+            srcExpr = Expression.Call(srcExpr, nameof(Nullable<int>.GetValueOrDefault), Type.EmptyTypes);
         try { return Expression.Assign(destAccess, Expression.Convert(srcExpr, destType)); }
-        catch { return Expression.Empty(); }
+        catch (InvalidOperationException) { return null; }
     }
 
-    private static Type? FindEmptyFlattenedCollectionType(Type destType, TypeConversionRegistry? conversions)
+    private static Type? FindEmptyCollectionTypeForNullSource(Type destType, TypeConversionRegistry? conversions)
         => KeepsNullCollection(destType, conversions) ? null : FindEmptyCollectionType(destType);
 
+    private static readonly ConcurrentDictionary<Type, Type?> EmptyCollectionTypes = new();
+
     private static Type? FindEmptyCollectionType(Type destType)
+        => EmptyCollectionTypes.GetOrAdd(destType, ComputeEmptyCollectionType);
+
+    private static Type? ComputeEmptyCollectionType(Type destType)
     {
         if (destType.IsValueType) return null;
         if (!ReflectionHelper.IsCollectionType(destType) && !ReflectionHelper.IsDictionaryType(destType)) return null;
@@ -1620,17 +1639,14 @@ internal static class ExpressionBuilder
             : null;
     }
 
-    private static Expression BuildEmptyFlattenedCollectionExpr(Type emptyType, Type destType)
+    private static Expression BuildEmptyCollectionAsExpr(Type emptyType, Type destType)
         => Expression.Convert(
             BuildEmptyCollectionExpr(emptyType, ReflectionHelper.GetCollectionElementType(emptyType)!), destType);
 
-    private static Expression? BuildNullFlattenedCollectionExpr(Type destType, TypeConversionRegistry? conversions)
+    private static Expression BuildNullFlattenedValueExpr(Type destType, TypeConversionRegistry? conversions)
     {
-        var emptyType = FindEmptyCollectionType(destType);
-        if (emptyType == null) return null;
-        return KeepsNullCollection(destType, conversions)
-            ? Expression.Constant(null, destType)
-            : BuildEmptyFlattenedCollectionExpr(emptyType, destType);
+        var emptyType = FindEmptyCollectionTypeForNullSource(destType, conversions);
+        return emptyType == null ? Expression.Default(destType) : BuildEmptyCollectionAsExpr(emptyType, destType);
     }
 
     private static Expression? TryBuildTypedFlattenedAssign(
@@ -1658,23 +1674,8 @@ internal static class ExpressionBuilder
         }
 
         var destAccess = Expression.Property(dVar, destProp);
-        var nullValue = BuildNullFlattenedCollectionExpr(destType, conversions);
-        Expression assignExpr;
-        if (nullValue != null)
-            assignExpr = BuildFlattenedAssignExpr(current, destAccess, leafType, destType, conversions);
-        else if (leafType == destType)
-            assignExpr = Expression.Assign(destAccess, current);
-        else if (EnumConversion.IsEnumPair(leafType, destType))
-        {
-            var enumConversion = EnumConversion.TryBuild(current, destType, conversions);
-            if (enumConversion == null) return null;
-            assignExpr = Expression.Assign(destAccess, enumConversion);
-        }
-        else
-        {
-            try { assignExpr = Expression.Assign(destAccess, Expression.Convert(current, destType)); }
-            catch { return null; }
-        }
+        var assignExpr = TryBuildFlattenedAssignExpr(current, destAccess, leafType, destType, conversions);
+        if (assignExpr == null) return null;
 
         for (int i = chain.Count - 2; i >= 0; i--)
         {
@@ -1682,9 +1683,8 @@ internal static class ExpressionBuilder
             var isNotNull = Expression.ReferenceNotEqual(
                 Expression.Convert(accessExprs[i], typeof(object)),
                 Expression.Constant(null, typeof(object)));
-            assignExpr = nullValue == null
-                ? Expression.IfThen(isNotNull, assignExpr)
-                : Expression.IfThenElse(isNotNull, assignExpr, Expression.Assign(destAccess, nullValue));
+            assignExpr = Expression.IfThenElse(isNotNull, assignExpr,
+                Expression.Assign(destAccess, BuildNullFlattenedValueExpr(destType, conversions)));
         }
 
         return assignExpr;
@@ -1706,7 +1706,7 @@ internal static class ExpressionBuilder
         if (propType.IsValueType) return null;
         if (!ReflectionHelper.IsCollectionType(propType)) return null;
         var elemType = ReflectionHelper.GetCollectionElementType(propType);
-        if (elemType == null) return null;
+        if (elemType == null || FindEmptyCollectionType(propType) == null) return null;
 
         var propAccess = Expression.Property(destExpr, destProp);
         var emptyExpr = BuildEmptyCollectionExpr(propType, elemType);
@@ -1722,11 +1722,9 @@ internal static class ExpressionBuilder
         {
             if (destType.IsArray) return Array.CreateInstance(elemType, 0);
             var listType = typeof(List<>).MakeGenericType(elemType);
-            if (destType.IsAssignableFrom(listType))
-                return Activator.CreateInstance(listType)!;
-            var hashSetType = typeof(HashSet<>).MakeGenericType(elemType);
-            if (destType.IsAssignableFrom(hashSetType))
-                return Activator.CreateInstance(hashSetType)!;
+            var emptyType = FindEmptyCollectionType(destType);
+            if (emptyType != null && emptyType != destType)
+                return Activator.CreateInstance(emptyType)!;
 
             if (destType.GetConstructor(Type.EmptyTypes) == null)
             {
@@ -2091,7 +2089,7 @@ internal static class ExpressionBuilder
 
         var destPropType = destProp.PropertyType;
         if (conversions is not { InitializeUnmatchedCollections: false }
-            && !destPropType.IsValueType && ReflectionHelper.IsCollectionType(destPropType))
+            && ReflectionHelper.IsCollectionType(destPropType) && FindEmptyCollectionType(destPropType) != null)
         {
             var setter = GetOrBuildSetter(destProp);
             var getter = GetOrBuildGetter(destProp);
@@ -2313,7 +2311,8 @@ internal static class ExpressionBuilder
         var destType = destProp.PropertyType;
         var leafType = chain[chain.Count - 1].PropertyType;
         var capturedMaps = compiledMaps;
-        var emptyType = FindEmptyFlattenedCollectionType(destType, conversions);
+        var emptyType = FindEmptyCollectionTypeForNullSource(destType, conversions);
+        var defaultValue = destType.IsValueType ? Activator.CreateInstance(destType) : null;
 
         return (src, dest, ctx) =>
         {
@@ -2323,8 +2322,7 @@ internal static class ExpressionBuilder
                 current = getters[i](current!);
                 if (current == null)
                 {
-                    if (i < getters.Length - 1 || !destType.IsValueType)
-                        setter(dest, emptyType == null ? null : CreateEmptyCollection(emptyType));
+                    setter(dest, emptyType == null ? defaultValue : CreateEmptyCollection(emptyType));
                     return;
                 }
             }
@@ -2771,6 +2769,8 @@ internal static class ExpressionBuilder
         if (value == null)
         {
             if (ReflectionHelper.IsCollectionType(targetType))
+                return CreateEmptyCollection(targetType);
+            if (ReflectionHelper.IsDictionaryType(targetType) && FindEmptyCollectionType(targetType) != null)
                 return CreateEmptyCollection(targetType);
             if (targetType.IsValueType && Nullable.GetUnderlyingType(targetType) == null)
                 return Activator.CreateInstance(targetType);
