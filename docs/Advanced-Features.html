@@ -241,7 +241,7 @@ var dtos = mapper.Map&lt;List&lt;ProductDto&gt;&gt;(products);
       <p>By default, a collection-typed destination property is set to an empty collection instead of <code>null</code>, unless it is explicitly <code>Ignore()</code>d:</p>
 
       <ul>
-        <li>Null source value for a collection destination → empty collection of the destination type.</li>
+        <li>Null source value for a collection destination → empty collection of the destination type. This includes a flattened one (<code>CustomerTags</code> from <code>Customer.Tags</code>) when either <code>Customer</code> or <code>Tags</code> is null.</li>
         <li>Destination property has no matching source property → empty collection (top-level and nested inline maps).</li>
         <li>Constructor-initialized non-null defaults (e.g. <code>= new List&lt;int&gt; { 1, 2, 3 }</code>) are preserved when no source mapping applies.</li>
       </ul>
