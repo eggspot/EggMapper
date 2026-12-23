@@ -247,7 +247,7 @@ internal static class ExpressionBuilder
             }
         }
 
-        Dictionary<string, (PropertyInfo NavProp, List<(PropertyInfo NestedProp, PropertyInfo DestProp)> Items)>? flatGroups = null;
+        var flatGroups = new FlattenedMemberGroups();
 
         foreach (var destProp in destDetails.WritableProperties)
         {
@@ -257,16 +257,7 @@ internal static class ExpressionBuilder
             srcDetails.ReadableByName.TryGetValue(destProp.Name, out var srcProp);
             if (srcProp == null)
             {
-                var flatInfo = TryGetFlattenedPropInfo(destProp, srcDetails);
-                if (flatInfo != null)
-                {
-                    var (navProp, nestedProp) = flatInfo.Value;
-                    flatGroups ??= new Dictionary<string, (PropertyInfo NavProp, List<(PropertyInfo NestedProp, PropertyInfo DestProp)> Items)>(StringComparer.OrdinalIgnoreCase);
-                    if (!flatGroups.TryGetValue(navProp.Name, out var group))
-                        flatGroups[navProp.Name] = group = (navProp, new List<(PropertyInfo, PropertyInfo)>());
-                    group.Items.Add((nestedProp, destProp));
-                    continue;
-                }
+                if (flatGroups.TryAdd(destProp, srcDetails)) continue;
                 if (ReflectionHelper.HasFlattenedSource(destProp.Name, srcDetails))
                     return null;
                 var emptyInit = BuildEnsureCollectionInitializedExpr(dVar, destProp, globalConverters);
@@ -279,15 +270,7 @@ internal static class ExpressionBuilder
             stmts.Add(assignExpr);
         }
 
-        if (flatGroups != null)
-        {
-            foreach (var g in flatGroups.Values)
-                foreach (var item in g.Items)
-                    if (EnumConversion.RequiresRegisteredMap(item.NestedProp.PropertyType, item.DestProp.PropertyType, globalConverters))
-                        return null;
-            foreach (var g in flatGroups.Values)
-                EmitGroupedFlattenedAssigns(srcParam, dVar, g.NavProp, g.Items, stmts, globalConverters);
-        }
+        if (!flatGroups.TryEmit(srcParam, dVar, stmts, globalConverters)) return null;
 
         stmts.Add(dVar);
 
@@ -383,7 +366,7 @@ internal static class ExpressionBuilder
             }
         }
 
-        Dictionary<string, (PropertyInfo NavProp, List<(PropertyInfo NestedProp, PropertyInfo DestProp)> Items)>? elemFlatGroups = null;
+        var elemFlatGroups = new FlattenedMemberGroups();
 
         foreach (var destProp in destDetails.WritableProperties)
         {
@@ -393,16 +376,7 @@ internal static class ExpressionBuilder
             srcDetails.ReadableByName.TryGetValue(destProp.Name, out var srcProp);
             if (srcProp == null)
             {
-                var flatInfo = TryGetFlattenedPropInfo(destProp, srcDetails);
-                if (flatInfo != null)
-                {
-                    var (navProp, nestedProp) = flatInfo.Value;
-                    elemFlatGroups ??= new Dictionary<string, (PropertyInfo NavProp, List<(PropertyInfo NestedProp, PropertyInfo DestProp)> Items)>(StringComparer.OrdinalIgnoreCase);
-                    if (!elemFlatGroups.TryGetValue(navProp.Name, out var group))
-                        elemFlatGroups[navProp.Name] = group = (navProp, new List<(PropertyInfo, PropertyInfo)>());
-                    group.Items.Add((nestedProp, destProp));
-                    continue;
-                }
+                if (elemFlatGroups.TryAdd(destProp, srcDetails)) continue;
                 if (ReflectionHelper.HasFlattenedSource(destProp.Name, srcDetails)) return null;
                 continue;
             }
@@ -412,15 +386,7 @@ internal static class ExpressionBuilder
             elemStmts.Add(assign);
         }
 
-        if (elemFlatGroups != null)
-        {
-            foreach (var g in elemFlatGroups.Values)
-                foreach (var item in g.Items)
-                    if (EnumConversion.RequiresRegisteredMap(item.NestedProp.PropertyType, item.DestProp.PropertyType, globalConverters))
-                        return null;
-            foreach (var g in elemFlatGroups.Values)
-                EmitGroupedFlattenedAssigns(elemSrcParam, elemDestVar, g.NavProp, g.Items, elemStmts, globalConverters);
-        }
+        if (!elemFlatGroups.TryEmit(elemSrcParam, elemDestVar, elemStmts, globalConverters)) return null;
 
         elemStmts.Add(elemDestVar);
 
@@ -784,6 +750,8 @@ internal static class ExpressionBuilder
             }
         }
 
+        var childFlatGroups = new FlattenedMemberGroups();
+
         foreach (var cDestProp in childDestDetails.WritableProperties)
         {
             if (processedProps.Contains(cDestProp.Name)) continue;
@@ -792,6 +760,8 @@ internal static class ExpressionBuilder
             childSrcDetails.ReadableByName.TryGetValue(cDestProp.Name, out var cSrcProp);
             if (cSrcProp == null)
             {
+                if (childFlatGroups.TryAdd(cDestProp, childSrcDetails)) continue;
+                if (ReflectionHelper.HasFlattenedSource(cDestProp.Name, childSrcDetails)) return null;
                 var emptyInit = BuildEnsureCollectionInitializedExpr(childDestVar, cDestProp, globalConverters);
                 if (emptyInit != null) innerStmts.Add(emptyInit);
                 continue;
@@ -801,6 +771,8 @@ internal static class ExpressionBuilder
             if (assign == null) return null;
             innerStmts.Add(assign);
         }
+
+        if (!childFlatGroups.TryEmit(childSrcVar, childDestVar, innerStmts, globalConverters)) return null;
 
         innerStmts.Add(Expression.Assign(Expression.Property(dVar, destProp), childDestVar));
 
@@ -889,6 +861,8 @@ internal static class ExpressionBuilder
                 }
             }
 
+            var elemFlatGroups = new FlattenedMemberGroups();
+
             foreach (var dp in elemDestDetails.WritableProperties)
             {
                 if (processed.Contains(dp.Name)) continue;
@@ -896,6 +870,8 @@ internal static class ExpressionBuilder
                 elemSrcDetails.ReadableByName.TryGetValue(dp.Name, out var sp);
                 if (sp == null)
                 {
+                    if (elemFlatGroups.TryAdd(dp, elemSrcDetails)) continue;
+                    if (ReflectionHelper.HasFlattenedSource(dp.Name, elemSrcDetails)) return null;
                     var emptyInit = BuildEnsureCollectionInitializedExpr(elemDestVar, dp, globalConverters);
                     if (emptyInit != null) elemStmts.Add(emptyInit);
                     continue;
@@ -904,6 +880,8 @@ internal static class ExpressionBuilder
                 if (a == null) return null;
                 elemStmts.Add(a);
             }
+
+            if (!elemFlatGroups.TryEmit(elemSrcParam, elemDestVar, elemStmts, globalConverters)) return null;
 
             elemStmts.Add(elemDestVar);
             var elemBody = Expression.Block(new[] { elemDestVar }, elemStmts);
@@ -1375,6 +1353,8 @@ internal static class ExpressionBuilder
             }
         }
 
+        var childFlatGroups = new FlattenedMemberGroups();
+
         foreach (var cDestProp in childDestDetails.WritableProperties)
         {
             if (processedProps.Contains(cDestProp.Name)) continue;
@@ -1383,6 +1363,8 @@ internal static class ExpressionBuilder
             childSrcDetails.ReadableByName.TryGetValue(cDestProp.Name, out var cSrcProp);
             if (cSrcProp == null)
             {
+                if (childFlatGroups.TryAdd(cDestProp, childSrcDetails)) continue;
+                if (ReflectionHelper.HasFlattenedSource(cDestProp.Name, childSrcDetails)) return null;
                 var emptyInit = BuildEnsureCollectionInitializedExpr(childDestVar, cDestProp, globalConverters);
                 if (emptyInit != null) innerStmts.Add(emptyInit);
                 continue;
@@ -1392,6 +1374,8 @@ internal static class ExpressionBuilder
             if (assign == null) return null;
             innerStmts.Add(assign);
         }
+
+        if (!childFlatGroups.TryEmit(childSrcVar, childDestVar, innerStmts, globalConverters)) return null;
 
         innerStmts.Add(Expression.Assign(Expression.Property(dVar, destProp), childDestVar));
 
@@ -1511,6 +1495,39 @@ internal static class ExpressionBuilder
         return null;
     }
 
+    private sealed class FlattenedMemberGroups
+    {
+        private Dictionary<string, (PropertyInfo NavProp, List<(PropertyInfo NestedProp, PropertyInfo DestProp)> Items)>? _groups;
+
+        public bool TryAdd(PropertyInfo destProp, TypeDetails srcDetails)
+        {
+            var flatInfo = TryGetFlattenedPropInfo(destProp, srcDetails);
+            if (flatInfo == null) return false;
+
+            var (navProp, nestedProp) = flatInfo.Value;
+            _groups ??= new Dictionary<string, (PropertyInfo NavProp, List<(PropertyInfo NestedProp, PropertyInfo DestProp)> Items)>(StringComparer.OrdinalIgnoreCase);
+            if (!_groups.TryGetValue(navProp.Name, out var group))
+                _groups[navProp.Name] = group = (navProp, new List<(PropertyInfo, PropertyInfo)>());
+            group.Items.Add((nestedProp, destProp));
+            return true;
+        }
+
+        public bool TryEmit(
+            ParameterExpression srcVar, ParameterExpression destVar, List<Expression> stmts, TypeConversionRegistry? conversions)
+        {
+            if (_groups == null) return true;
+
+            foreach (var group in _groups.Values)
+                foreach (var item in group.Items)
+                    if (EnumConversion.RequiresRegisteredMap(item.NestedProp.PropertyType, item.DestProp.PropertyType, conversions))
+                        return false;
+
+            foreach (var group in _groups.Values)
+                EmitGroupedFlattenedAssigns(srcVar, destVar, group.NavProp, group.Items, stmts, conversions);
+            return true;
+        }
+    }
+
     private static void EmitGroupedFlattenedAssigns(
         ParameterExpression srcParam,
         ParameterExpression dVar,
@@ -1535,28 +1552,36 @@ internal static class ExpressionBuilder
 
         var navVar = Expression.Variable(navType, navProp.Name.ToLowerInvariant() + "_nav");
         var innerStmts = new List<Expression>(items.Count);
+        var nullNavStmts = new List<Expression>();
 
         foreach (var (nestedProp, destProp) in items)
         {
             var nestedAccess = Expression.Property(navVar, nestedProp);
             var destAccess = Expression.Property(dVar, destProp);
             innerStmts.Add(BuildFlattenedAssignExpr(nestedAccess, destAccess, nestedProp.PropertyType, destProp.PropertyType, conversions));
+            var nullValue = BuildNullFlattenedCollectionExpr(destProp.PropertyType, conversions);
+            if (nullValue != null) nullNavStmts.Add(Expression.Assign(destAccess, nullValue));
         }
 
+        var navIsNotNull = Expression.ReferenceNotEqual(
+            Expression.Convert(navVar, typeof(object)),
+            Expression.Constant(null, typeof(object)));
         stmts.Add(Expression.Block(
             new[] { navVar },
             Expression.Assign(navVar, navAccess),
-            Expression.IfThen(
-                Expression.ReferenceNotEqual(
-                    Expression.Convert(navVar, typeof(object)),
-                    Expression.Constant(null, typeof(object))),
-                Expression.Block(innerStmts))));
+            nullNavStmts.Count == 0
+                ? Expression.IfThen(navIsNotNull, Expression.Block(innerStmts))
+                : Expression.IfThenElse(navIsNotNull, Expression.Block(innerStmts), Expression.Block(nullNavStmts))));
     }
 
     private static Expression BuildFlattenedAssignExpr(
         Expression srcExpr, Expression destAccess, Type srcType, Type destType,
         TypeConversionRegistry? conversions = null)
     {
+        var emptyType = FindEmptyFlattenedCollectionType(destType, conversions);
+        if (emptyType != null)
+            return Expression.Assign(destAccess,
+                Expression.Coalesce(Expression.Convert(srcExpr, destType), BuildEmptyFlattenedCollectionExpr(emptyType, destType)));
         if (srcType == destType)
             return Expression.Assign(destAccess, srcExpr);
         if (EnumConversion.IsEnumPair(srcType, destType))
@@ -1565,6 +1590,47 @@ internal static class ExpressionBuilder
             return Expression.Assign(destAccess, Expression.Convert(srcExpr, destType));
         try { return Expression.Assign(destAccess, Expression.Convert(srcExpr, destType)); }
         catch { return Expression.Empty(); }
+    }
+
+    private static Type? FindEmptyFlattenedCollectionType(Type destType, TypeConversionRegistry? conversions)
+        => KeepsNullCollection(destType, conversions) ? null : FindEmptyCollectionType(destType);
+
+    private static Type? FindEmptyCollectionType(Type destType)
+    {
+        if (destType.IsValueType) return null;
+        if (!ReflectionHelper.IsCollectionType(destType) && !ReflectionHelper.IsDictionaryType(destType)) return null;
+        if (destType.IsArray) return destType.GetArrayRank() == 1 ? destType : null;
+
+        var elemType = ReflectionHelper.GetCollectionElementType(destType);
+        if (elemType == null) return null;
+
+        var listType = typeof(List<>).MakeGenericType(elemType);
+        if (destType.IsAssignableFrom(listType)) return listType;
+        var hashSetType = typeof(HashSet<>).MakeGenericType(elemType);
+        if (destType.IsAssignableFrom(hashSetType)) return hashSetType;
+        if (elemType.IsGenericType && elemType.GetGenericTypeDefinition() == typeof(KeyValuePair<,>))
+        {
+            var dictionaryType = typeof(Dictionary<,>).MakeGenericType(elemType.GetGenericArguments());
+            if (destType.IsAssignableFrom(dictionaryType)) return dictionaryType;
+        }
+
+        if (destType.IsAbstract) return null;
+        return destType.GetConstructor(Type.EmptyTypes) != null || FindCollectionWrapperCtor(destType, listType) != null
+            ? destType
+            : null;
+    }
+
+    private static Expression BuildEmptyFlattenedCollectionExpr(Type emptyType, Type destType)
+        => Expression.Convert(
+            BuildEmptyCollectionExpr(emptyType, ReflectionHelper.GetCollectionElementType(emptyType)!), destType);
+
+    private static Expression? BuildNullFlattenedCollectionExpr(Type destType, TypeConversionRegistry? conversions)
+    {
+        var emptyType = FindEmptyCollectionType(destType);
+        if (emptyType == null) return null;
+        return KeepsNullCollection(destType, conversions)
+            ? Expression.Constant(null, destType)
+            : BuildEmptyFlattenedCollectionExpr(emptyType, destType);
     }
 
     private static Expression? TryBuildTypedFlattenedAssign(
@@ -1592,8 +1658,11 @@ internal static class ExpressionBuilder
         }
 
         var destAccess = Expression.Property(dVar, destProp);
+        var nullValue = BuildNullFlattenedCollectionExpr(destType, conversions);
         Expression assignExpr;
-        if (leafType == destType)
+        if (nullValue != null)
+            assignExpr = BuildFlattenedAssignExpr(current, destAccess, leafType, destType, conversions);
+        else if (leafType == destType)
             assignExpr = Expression.Assign(destAccess, current);
         else if (EnumConversion.IsEnumPair(leafType, destType))
         {
@@ -1610,11 +1679,12 @@ internal static class ExpressionBuilder
         for (int i = chain.Count - 2; i >= 0; i--)
         {
             if (chain[i].PropertyType.IsValueType) continue;
-            assignExpr = Expression.IfThen(
-                Expression.ReferenceNotEqual(
-                    Expression.Convert(accessExprs[i], typeof(object)),
-                    Expression.Constant(null, typeof(object))),
-                assignExpr);
+            var isNotNull = Expression.ReferenceNotEqual(
+                Expression.Convert(accessExprs[i], typeof(object)),
+                Expression.Constant(null, typeof(object)));
+            assignExpr = nullValue == null
+                ? Expression.IfThen(isNotNull, assignExpr)
+                : Expression.IfThenElse(isNotNull, assignExpr, Expression.Assign(destAccess, nullValue));
         }
 
         return assignExpr;
@@ -2015,7 +2085,7 @@ internal static class ExpressionBuilder
         }
         else
         {
-            var flattened = TryBuildFlattenedAction(destProp, srcDetails, compiledMaps);
+            var flattened = TryBuildFlattenedAction(destProp, srcDetails, compiledMaps, conversions);
             if (flattened != null) return flattened;
         }
 
@@ -2229,7 +2299,8 @@ internal static class ExpressionBuilder
     private static Action<object, object, ResolutionContext>? TryBuildFlattenedAction(
         PropertyInfo destProp,
         TypeDetails srcDetails,
-        CompiledMapStore compiledMaps)
+        CompiledMapStore compiledMaps,
+        TypeConversionRegistry? conversions)
     {
         var chain = TryGetFlattenedPropertyChain(destProp.Name, destProp.PropertyType, srcDetails);
         if (chain == null || chain.Count < 2) return null;
@@ -2242,6 +2313,7 @@ internal static class ExpressionBuilder
         var destType = destProp.PropertyType;
         var leafType = chain[chain.Count - 1].PropertyType;
         var capturedMaps = compiledMaps;
+        var emptyType = FindEmptyFlattenedCollectionType(destType, conversions);
 
         return (src, dest, ctx) =>
         {
@@ -2252,7 +2324,7 @@ internal static class ExpressionBuilder
                 if (current == null)
                 {
                     if (i < getters.Length - 1 || !destType.IsValueType)
-                        setter(dest, null);
+                        setter(dest, emptyType == null ? null : CreateEmptyCollection(emptyType));
                     return;
                 }
             }
