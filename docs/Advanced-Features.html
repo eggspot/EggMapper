@@ -238,12 +238,26 @@ var dtos = mapper.Map&lt;List&lt;ProductDto&gt;&gt;(products);
 
       <h3>Null and unmatched collection destinations</h3>
 
-      <p>Collection-typed destination properties never end up <code>null</code> after mapping unless they are explicitly <code>Ignore()</code>d — matches the default <code>AllowNullCollections = false</code> convention:</p>
+      <p>By default, a collection-typed destination property is set to an empty collection instead of <code>null</code>, unless it is explicitly <code>Ignore()</code>d:</p>
 
       <ul>
         <li>Null source value for a collection destination → empty collection of the destination type.</li>
         <li>Destination property has no matching source property → empty collection (top-level and nested inline maps).</li>
         <li>Constructor-initialized non-null defaults (e.g. <code>= new List&lt;int&gt; { 1, 2, 3 }</code>) are preserved when no source mapping applies.</li>
+      </ul>
+
+      <p>For update or PATCH models, where <code>null</code> means "not provided" and an empty list means "clear it", keep the <code>null</code> with these two settings:</p>
+
+      <pre><code class="language-csharp">var config = new MapperConfiguration(cfg =&gt;
+{
+    cfg.AllowNullCollections = true;
+    cfg.InitializeUnmatchedCollections = false;
+    cfg.CreateMap&lt;UpdateUserRequest, UpdateUserCommand&gt;();
+});</code></pre>
+
+      <ul>
+        <li><code>AllowNullCollections = true</code>: a null source collection or dictionary maps to <code>null</code>, also over an existing destination value. <code>NullSubstitute</code> still wins.</li>
+        <li><code>InitializeUnmatchedCollections = false</code>: a destination collection with no matching source property is left untouched, like AutoMapper.</li>
       </ul>
 
       <hr>

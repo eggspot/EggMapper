@@ -147,6 +147,20 @@ Different enum types map by name (exact, then ignoring case, else by value), lik
 `CreateMap<EA, EB>().ConvertUsingEnumMapping(o => o.MapByName().MapValue(EA.X, EB.Y))`. Enum <-> string and int <-> enum
 convert automatically. `ProjectTo` maps enums by value.
 
+## Null collections
+
+A null source collection or dictionary maps to an empty one, and a destination collection with no source member is set to
+empty when it is null. For update or PATCH models where null means "not provided", turn both off:
+
+```csharp compile
+var config = new MapperConfiguration(cfg =>
+{
+    cfg.AllowNullCollections = true;             // null source collection stays null
+    cfg.InitializeUnmatchedCollections = false;  // unmatched collection is left untouched
+    cfg.CreateMap<Order, OrderDto>();
+});
+```
+
 ## Dependency injection
 
 ```csharp compile
@@ -192,6 +206,7 @@ public partial class OrderMapper
 | `ForSourceMember`, `IncludeMembers` | not supported; use `ForMember` with `MapFrom` |
 | `Include<,>`, `As<>`, polymorphic dispatch | not supported; `IncludeAllDerived()` only shares base configuration |
 | `IValueResolver<S, D, M>` | `IMemberValueResolver<object, object, TSourceMember, M>` with `MapFrom<TResolver, TSourceMember>` |
+| unmatched destination collection stays null | set to empty; `cfg.InitializeUnmatchedCollections = false` leaves it untouched |
 | `ReverseMap()` inverting `MapFrom` / unflattening | convention-only reverse map; configure it with its own `CreateMap` |
 | AutoMapper licence (RPL-1.5 or commercial from v15) | MIT OR Apache-2.0 |
 

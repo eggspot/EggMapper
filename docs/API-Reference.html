@@ -233,6 +233,8 @@ app.MapPatch("/products/{id}", async (int id, UpdateProductRequest req, AppDbCon
           <tr><td><code>AddProfile(Profile profile)</code></td><td><code>void</code></td><td>Register a pre-constructed <code>Profile</code> instance</td></tr>
           <tr><td><code>AddProfiles(params Assembly[] assemblies)</code></td><td><code>void</code></td><td>Scan assemblies and register all <code>Profile</code> subclasses</td></tr>
                   <tr><td><code>EnumMapping</code></td><td><code>EnumMappingMode</code></td><td>How a value of one enum type maps to a different enum type: <code>ByName</code> (default; exact name, then ignoring case, else by value, like AutoMapper) or <code>ByValue</code>. Per pair: <code>CreateMap&lt;EA,EB&gt;().ConvertUsingEnumMapping(o =&gt; o.MapByName())</code></td></tr>
+                  <tr><td><code>AllowNullCollections</code></td><td><code>bool</code></td><td>When <code>true</code>, a null source collection or dictionary maps to null. Default <code>false</code>: it maps to an empty one, like AutoMapper</td></tr>
+                  <tr><td><code>InitializeUnmatchedCollections</code></td><td><code>bool</code></td><td>Default <code>true</code>: a null destination collection with no matching source member is set to empty. When <code>false</code>, it is left untouched, like AutoMapper</td></tr>
         </tbody>
       </table></div>
 

@@ -120,6 +120,8 @@ internal sealed class MapperConfigurationExpression : IMapperConfigurationExpres
 
     public EnumMappingMode EnumMapping { get; set; } = EnumMappingMode.ByName;
     public int DefaultMaxDepth { get; set; } = 32;
+    public bool AllowNullCollections { get; set; }
+    public bool InitializeUnmatchedCollections { get; set; } = true;
 
     public void AddTypeConverter<TSource, TDest>(Func<TSource, TDest> converter)
     {

@@ -29,9 +29,13 @@ internal sealed class TypeConversionRegistry
     public TypeConversionRegistry(
         Dictionary<TypePair, Delegate> converters,
         EnumMappingMode defaultEnumMapping,
+        bool allowNullCollections,
+        bool initializeUnmatchedCollections,
         IEnumerable<TypeMap> typeMaps)
     {
         DefaultEnumMapping = defaultEnumMapping;
+        AllowNullCollections = allowNullCollections;
+        InitializeUnmatchedCollections = initializeUnmatchedCollections;
         _converters = new Dictionary<TypePair, Delegate>(converters);
         _enumPairs = new Dictionary<TypePair, EnumPairMapping>();
         _enumPairsWithConvertUsing = new HashSet<TypePair>();
@@ -53,6 +57,10 @@ internal sealed class TypeConversionRegistry
     }
 
     public EnumMappingMode DefaultEnumMapping { get; }
+
+    public bool AllowNullCollections { get; }
+
+    public bool InitializeUnmatchedCollections { get; }
 
     public bool TryGetValue(TypePair pair, out Delegate converter) => _converters.TryGetValue(pair, out converter!);
 

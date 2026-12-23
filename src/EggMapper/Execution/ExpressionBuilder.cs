@@ -269,7 +269,7 @@ internal static class ExpressionBuilder
                 }
                 if (ReflectionHelper.HasFlattenedSource(destProp.Name, srcDetails))
                     return null;
-                var emptyInit = BuildEnsureCollectionInitializedExpr(dVar, destProp);
+                var emptyInit = BuildEnsureCollectionInitializedExpr(dVar, destProp, globalConverters);
                 if (emptyInit != null) stmts.Add(emptyInit);
                 continue;
             }
@@ -565,7 +565,7 @@ internal static class ExpressionBuilder
         {
             if (!ReflectionHelper.IsDictionaryType(srcType) || !ReflectionHelper.IsDictionaryType(destType))
                 return null;
-            return TryBuildCtxFreeDictionaryAssign(srcParam, dVar, srcProp, destProp);
+            return TryBuildCtxFreeDictionaryAssign(srcParam, dVar, srcProp, destProp, globalConverters);
         }
 
         if (srcType == destType)
@@ -792,7 +792,7 @@ internal static class ExpressionBuilder
             childSrcDetails.ReadableByName.TryGetValue(cDestProp.Name, out var cSrcProp);
             if (cSrcProp == null)
             {
-                var emptyInit = BuildEnsureCollectionInitializedExpr(childDestVar, cDestProp);
+                var emptyInit = BuildEnsureCollectionInitializedExpr(childDestVar, cDestProp, globalConverters);
                 if (emptyInit != null) innerStmts.Add(emptyInit);
                 continue;
             }
@@ -896,7 +896,7 @@ internal static class ExpressionBuilder
                 elemSrcDetails.ReadableByName.TryGetValue(dp.Name, out var sp);
                 if (sp == null)
                 {
-                    var emptyInit = BuildEnsureCollectionInitializedExpr(elemDestVar, dp);
+                    var emptyInit = BuildEnsureCollectionInitializedExpr(elemDestVar, dp, globalConverters);
                     if (emptyInit != null) elemStmts.Add(emptyInit);
                     continue;
                 }
@@ -953,7 +953,7 @@ internal static class ExpressionBuilder
         }
 
         Expression newListExpr = Expression.New(listCtor, countVar);
-        Expression emptyListExpr = BuildEmptyCollectionExpr(destType, destElem);
+        Expression nullSourceExpr = BuildNullSourceCollectionExpr(destType, destElem, globalConverters);
         if (constructedMembers != null && constructedMembers.TryUse(destProp, listDestType, out var constructedList))
         {
             var hasConstructedList = Expression.ReferenceNotEqual(constructedList, Expression.Constant(null, listDestType));
@@ -962,9 +962,10 @@ internal static class ExpressionBuilder
                     Expression.Assign(Expression.Property(constructedList, "Capacity"), countVar),
                     constructedList),
                 newListExpr);
-            emptyListExpr = Expression.Condition(hasConstructedList,
-                Expression.Convert(constructedList, destType),
-                emptyListExpr);
+            if (!KeepsNullCollection(destType, globalConverters))
+                nullSourceExpr = Expression.Condition(hasConstructedList,
+                    Expression.Convert(constructedList, destType),
+                    nullSourceExpr);
         }
 
         var loop = Expression.Block(
@@ -988,7 +989,7 @@ internal static class ExpressionBuilder
                 Expression.Convert(srcAccess, typeof(object)),
                 Expression.Constant(null, typeof(object))),
             loop,
-            Expression.Assign(Expression.Property(dVar, destProp), emptyListExpr));
+            Expression.Assign(Expression.Property(dVar, destProp), nullSourceExpr));
     }
 
     private static bool TryBuildTypedDelegate(
@@ -1114,7 +1115,7 @@ internal static class ExpressionBuilder
 
                 if (ReflectionHelper.HasFlattenedSource(destProp.Name, srcDetails))
                     return false;
-                var emptyInit = BuildEnsureCollectionInitializedExpr(dVar, destProp);
+                var emptyInit = BuildEnsureCollectionInitializedExpr(dVar, destProp, globalConverters);
                 if (emptyInit != null) stmts.Add(emptyInit);
                 continue;
             }
@@ -1155,7 +1156,7 @@ internal static class ExpressionBuilder
         {
             if (!ReflectionHelper.IsDictionaryType(srcType) || !ReflectionHelper.IsDictionaryType(destType))
                 return null;
-            return TryBuildCtxFreeDictionaryAssign(sVar, dVar, srcProp, destProp);
+            return TryBuildCtxFreeDictionaryAssign(sVar, dVar, srcProp, destProp, globalConverters);
         }
 
         if (ReflectionHelper.IsCollectionType(srcType) && ReflectionHelper.IsCollectionType(destType))
@@ -1184,7 +1185,7 @@ internal static class ExpressionBuilder
                         Expression.Convert(srcAccess, typeof(object)),
                         Expression.Constant(null, typeof(object))),
                     Expression.Assign(destAccess, Expression.Convert(callExpr, destType)),
-                    Expression.Assign(destAccess, BuildEmptyCollectionExpr(destType, destElem)));
+                    Expression.Assign(destAccess, BuildNullSourceCollectionExpr(destType, destElem, globalConverters)));
             }
 
             var mapsConst   = Expression.Constant(compiledMaps);
@@ -1204,7 +1205,7 @@ internal static class ExpressionBuilder
                     Expression.Convert(srcAccess, typeof(object)),
                     Expression.Constant(null, typeof(object))),
                 Expression.Assign(destAccess, Expression.Convert(fallbackCallExpr, destType)),
-                Expression.Assign(destAccess, BuildEmptyCollectionExpr(destType, destElem)));
+                Expression.Assign(destAccess, BuildNullSourceCollectionExpr(destType, destElem, globalConverters)));
         }
 
         if (srcType == destType)
@@ -1382,7 +1383,7 @@ internal static class ExpressionBuilder
             childSrcDetails.ReadableByName.TryGetValue(cDestProp.Name, out var cSrcProp);
             if (cSrcProp == null)
             {
-                var emptyInit = BuildEnsureCollectionInitializedExpr(childDestVar, cDestProp);
+                var emptyInit = BuildEnsureCollectionInitializedExpr(childDestVar, cDestProp, globalConverters);
                 if (emptyInit != null) innerStmts.Add(emptyInit);
                 continue;
             }
@@ -1627,8 +1628,10 @@ internal static class ExpressionBuilder
         typeof(ExpressionBuilder).GetMethod(nameof(MapCollectionPropHelper),
             BindingFlags.NonPublic | BindingFlags.Static)!;
 
-    private static Expression? BuildEnsureCollectionInitializedExpr(Expression destExpr, PropertyInfo destProp)
+    private static Expression? BuildEnsureCollectionInitializedExpr(
+        Expression destExpr, PropertyInfo destProp, TypeConversionRegistry? conversions)
     {
+        if (conversions is { InitializeUnmatchedCollections: false }) return null;
         var propType = destProp.PropertyType;
         if (propType.IsValueType) return null;
         if (!ReflectionHelper.IsCollectionType(propType)) return null;
@@ -1675,6 +1678,18 @@ internal static class ExpressionBuilder
         }
         return Activator.CreateInstance(destType)!;
     }
+
+    private static bool KeepsNullCollection(Type destType, TypeConversionRegistry? conversions)
+        => conversions is { AllowNullCollections: true } && !destType.IsValueType;
+
+    private static object? CreateNullSourceCollection(Type destType, TypeConversionRegistry? conversions)
+        => KeepsNullCollection(destType, conversions) ? null : CreateEmptyCollection(destType);
+
+    private static Expression BuildNullSourceCollectionExpr(
+        Type destType, Type destElem, TypeConversionRegistry? conversions)
+        => KeepsNullCollection(destType, conversions)
+            ? Expression.Constant(null, destType)
+            : BuildEmptyCollectionExpr(destType, destElem);
 
     private static Expression BuildEmptyCollectionExpr(Type destType, Type destElem)
     {
@@ -1787,7 +1802,7 @@ internal static class ExpressionBuilder
             var propName = propMap.DestinationProperty.Name;
             processedDestProps.Add(propName);
             if (propMap.Ignored) continue;
-            var action = BuildPropertyAction(propMap, srcDetails, compiledMaps);
+            var action = BuildPropertyAction(propMap, srcDetails, compiledMaps, conversions);
             if (action != null)
             {
                 mappingActions.Add(action);
@@ -1801,7 +1816,7 @@ internal static class ExpressionBuilder
             if (processedDestProps.Contains(destProp.Name)) continue;
             if (shouldMapProperty != null && !shouldMapProperty(destProp)) continue;
             processedDestProps.Add(destProp.Name);
-            var action = BuildConventionAction(destProp, srcDetails, allTypeMaps, compiledMaps);
+            var action = BuildConventionAction(destProp, srcDetails, allTypeMaps, compiledMaps, conversions);
             if (action != null)
             {
                 mappingActions.Add(action);
@@ -1889,7 +1904,8 @@ internal static class ExpressionBuilder
     private static Action<object, object, ResolutionContext>? BuildPropertyAction(
         PropertyMap propMap,
         TypeDetails srcDetails,
-        CompiledMapStore compiledMaps)
+        CompiledMapStore compiledMaps,
+        TypeConversionRegistry? conversions)
     {
         if (propMap.Ignored) return null;
         if (propMap.UseDestinationValue) return null;
@@ -1920,7 +1936,7 @@ internal static class ExpressionBuilder
                 object? val;
                 try { val = resolver(src, dest, null, ctx); }
                 catch (NullReferenceException) { val = null; }
-                setter(dest, MapOrConvert(val, destType, ctx));
+                setter(dest, MapResolvedValue(val, destType, ctx, conversions));
             };
         }
 
@@ -1941,7 +1957,7 @@ internal static class ExpressionBuilder
                 object? val;
                 try { val = resolver(src, dest, null, ctx); }
                 catch (NullReferenceException) { val = null; }
-                setter(dest, MapOrConvert(val, destType, ctx));
+                setter(dest, MapResolvedValue(val, destType, ctx, conversions));
             };
         }
 
@@ -1965,7 +1981,7 @@ internal static class ExpressionBuilder
                 try { val = resolver(src, dest); }
                 catch (NullReferenceException) { val = null; }
                 if (hasNullSub && val == null) val = nullSub;
-                setter(dest, MapOrConvert(val, destType, ctx));
+                setter(dest, MapResolvedValue(val, destType, ctx, conversions));
             };
         }
 
@@ -1973,12 +1989,12 @@ internal static class ExpressionBuilder
         {
             srcDetails.ReadableByName.TryGetValue(propMap.SourceMemberName, out var srcProp);
             if (srcProp == null) return null;
-            return BuildDirectPropAction(srcProp, destProp, propMap, compiledMaps);
+            return BuildDirectPropAction(srcProp, destProp, propMap, compiledMaps, conversions);
         }
 
         srcDetails.ReadableByName.TryGetValue(destProp.Name, out var conventionSrcProp);
         if (conventionSrcProp != null)
-            return BuildDirectPropAction(conventionSrcProp, destProp, propMap, compiledMaps);
+            return BuildDirectPropAction(conventionSrcProp, destProp, propMap, compiledMaps, conversions);
 
         return null;
     }
@@ -1987,13 +2003,14 @@ internal static class ExpressionBuilder
         PropertyInfo destProp,
         TypeDetails srcDetails,
         Dictionary<TypePair, TypeMap> allTypeMaps,
-        CompiledMapStore compiledMaps)
+        CompiledMapStore compiledMaps,
+        TypeConversionRegistry? conversions)
     {
         srcDetails.ReadableByName.TryGetValue(destProp.Name, out var srcProp);
 
         if (srcProp != null)
         {
-            var direct = BuildDirectPropAction(srcProp, destProp, null, compiledMaps);
+            var direct = BuildDirectPropAction(srcProp, destProp, null, compiledMaps, conversions);
             if (direct != null) return direct;
         }
         else
@@ -2003,7 +2020,8 @@ internal static class ExpressionBuilder
         }
 
         var destPropType = destProp.PropertyType;
-        if (!destPropType.IsValueType && ReflectionHelper.IsCollectionType(destPropType))
+        if (conversions is not { InitializeUnmatchedCollections: false }
+            && !destPropType.IsValueType && ReflectionHelper.IsCollectionType(destPropType))
         {
             var setter = GetOrBuildSetter(destProp);
             var getter = GetOrBuildGetter(destProp);
@@ -2021,7 +2039,8 @@ internal static class ExpressionBuilder
         PropertyInfo srcProp,
         PropertyInfo destProp,
         PropertyMap? propMap,
-        CompiledMapStore compiledMaps)
+        CompiledMapStore compiledMaps,
+        TypeConversionRegistry? conversions)
     {
         var getter = GetOrBuildGetter(srcProp);
         var setter = GetOrBuildSetter(destProp);
@@ -2040,7 +2059,7 @@ internal static class ExpressionBuilder
             if (!ReflectionHelper.IsDictionaryType(srcType) || !ReflectionHelper.IsDictionaryType(destType))
                 return null;
             return BuildDictionaryAction(getter, setter, srcType, destType, noGuards, compiledMaps,
-                condition, fullCondition, preCondition, hasNullSub, nullSub);
+                condition, fullCondition, preCondition, hasNullSub, nullSub, conversions);
         }
 
         if (ReflectionHelper.IsCollectionType(srcType) && ReflectionHelper.IsCollectionType(destType))
@@ -2059,7 +2078,7 @@ internal static class ExpressionBuilder
                     return (src, dest, ctx) =>
                     {
                         var srcVal = getter(src);
-                        if (srcVal == null) { setter(dest, CreateEmptyCollection(capturedDestType)); return; }
+                        if (srcVal == null) { setter(dest, CreateNullSourceCollection(capturedDestType, conversions)); return; }
                         setter(dest, MapCollectionInternal(
                             (IEnumerable)srcVal, capturedDestType, srcElemType, destElemType, elemPair, capturedMaps, ctx));
                     };
@@ -2074,7 +2093,7 @@ internal static class ExpressionBuilder
                     var srcVal = getter(src);
                     if (srcVal == null)
                     {
-                        setter(dest, hasNullSub ? nullSub : CreateEmptyCollection(capturedDestType));
+                        setter(dest, hasNullSub ? nullSub : CreateNullSourceCollection(capturedDestType, conversions));
                         return;
                     }
                     var mapped = MapCollectionInternal(
@@ -2257,7 +2276,8 @@ internal static class ExpressionBuilder
         ParameterExpression srcParam,
         ParameterExpression dVar,
         PropertyInfo srcProp,
-        PropertyInfo destProp)
+        PropertyInfo destProp,
+        TypeConversionRegistry? globalConverters)
     {
         var srcType = srcProp.PropertyType;
         var destType = destProp.PropertyType;
@@ -2278,15 +2298,16 @@ internal static class ExpressionBuilder
             ? (Expression)Expression.Convert(srcAccess, srcDictIfaceType)
             : srcAccess;
 
-        var emptyCtor = dictConcreteType.GetConstructor(Type.EmptyTypes)!;
+        Expression nullSourceExpr = KeepsNullCollection(destType, globalConverters)
+            ? Expression.Constant(null, destType)
+            : Expression.Convert(Expression.New(dictConcreteType.GetConstructor(Type.EmptyTypes)!), destType);
         return Expression.IfThenElse(
             Expression.ReferenceNotEqual(
                 Expression.Convert(srcAccess, typeof(object)),
                 Expression.Constant(null, typeof(object))),
             Expression.Assign(destAccess,
                 Expression.Convert(Expression.New(copyCtor, srcCast), destType)),
-            Expression.Assign(destAccess,
-                Expression.Convert(Expression.New(emptyCtor), destType)));
+            Expression.Assign(destAccess, nullSourceExpr));
     }
 
     private static Action<object, object, ResolutionContext>? BuildDictionaryAction(
@@ -2300,7 +2321,8 @@ internal static class ExpressionBuilder
         Func<object, object, bool>? fullCondition,
         Func<object, bool>? preCondition,
         bool hasNullSub,
-        object? nullSub)
+        object? nullSub,
+        TypeConversionRegistry? conversions)
     {
         var (srcKeyType, srcValType) = ReflectionHelper.GetDictionaryKeyValueTypes(srcType);
         var (destKeyType, destValType) = ReflectionHelper.GetDictionaryKeyValueTypes(destType);
@@ -2310,13 +2332,14 @@ internal static class ExpressionBuilder
         var destDictType = typeof(Dictionary<,>).MakeGenericType(destKeyType, destValType);
         var valPair = new TypePair(srcValType, destValType);
         var capturedMaps = compiledMaps;
+        var keepsNull = KeepsNullCollection(destType, conversions);
 
         if (noGuards)
         {
             return (src, dest, ctx) =>
             {
                 var srcVal = getter(src);
-                if (srcVal == null) { setter(dest, Activator.CreateInstance(destDictType)!); return; }
+                if (srcVal == null) { setter(dest, keepsNull ? null : Activator.CreateInstance(destDictType)!); return; }
                 setter(dest, MapDictionaryInternal(srcVal, srcValType, destValType, destDictType, valPair, capturedMaps, ctx));
             };
         }
@@ -2330,7 +2353,7 @@ internal static class ExpressionBuilder
             var srcVal = getter(src);
             if (srcVal == null)
             {
-                setter(dest, hasNullSub ? nullSub : Activator.CreateInstance(destDictType)!);
+                setter(dest, hasNullSub ? nullSub : keepsNull ? null : Activator.CreateInstance(destDictType)!);
                 return;
             }
             setter(dest, MapDictionaryInternal(srcVal, srcValType, destValType, destDictType, valPair, capturedMaps, ctx));
@@ -2664,6 +2687,12 @@ internal static class ExpressionBuilder
         }
         return args;
     }
+
+    private static object? MapResolvedValue(
+        object? value, Type targetType, ResolutionContext ctx, TypeConversionRegistry? conversions)
+        => value == null && KeepsNullCollection(targetType, conversions)
+            ? null
+            : MapOrConvert(value, targetType, ctx);
 
     private static object? MapOrConvert(object? value, Type targetType, ResolutionContext ctx)
     {

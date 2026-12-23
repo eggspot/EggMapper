@@ -53,6 +53,18 @@ public interface IMapperConfigurationExpression
     int DefaultMaxDepth { get; set; }
 
     /// <summary>
+    /// When <c>true</c>, a null source collection or dictionary maps to null instead of an empty one.
+    /// Defaults to <c>false</c>, AutoMapper's behavior. <c>NullSubstitute</c> still wins when it is set on the member.
+    /// </summary>
+    bool AllowNullCollections { get; set; }
+
+    /// <summary>
+    /// When <c>true</c> (the default), a destination collection that has no matching source member and is null is set to
+    /// an empty collection. Set to <c>false</c> to leave it untouched, as AutoMapper does.
+    /// </summary>
+    bool InitializeUnmatchedCollections { get; set; }
+
+    /// <summary>
     /// Registers a global type converter that applies automatically whenever a source property
     /// of type <typeparamref name="TSource"/> must be assigned to a destination property of
     /// type <typeparamref name="TDest"/> and no per-map <c>ForMember</c> override is present.
