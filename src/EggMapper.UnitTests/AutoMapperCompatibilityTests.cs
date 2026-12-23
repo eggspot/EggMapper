@@ -458,7 +458,7 @@ public class AutoMapperCompatibilityTests
     }
 
     [Fact]
-    public void Null_source_dictionary_stays_null()
+    public void Null_source_dictionary_maps_to_empty()
     {
         var mapper = new MapperConfiguration(cfg =>
         {
@@ -468,7 +468,7 @@ public class AutoMapperCompatibilityTests
 
         var dest = mapper.Map<NullDictSrc, NullDictDest>(new NullDictSrc { Map = null });
 
-        dest.Map.Should().BeNull();
+        dest.Map.Should().NotBeNull().And.BeEmpty();
     }
 
     [Fact]

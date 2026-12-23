@@ -242,9 +242,12 @@ var dtos = mapper.Map&lt;List&lt;ProductDto&gt;&gt;(products);
 
       <ul>
         <li>Null source value for a collection destination → empty collection of the destination type. This includes a flattened one (<code>CustomerTags</code> from <code>Customer.Tags</code>) when either <code>Customer</code> or <code>Tags</code> is null.</li>
-        <li>Destination property has no matching source property → empty collection (top-level and nested inline maps).</li>
+        <li>Destination property has no matching source property → empty collection, with <code>Map</code> and <code>MapList</code> alike. A type that cannot be created empty, such as <code>ImmutableList&lt;T&gt;</code>, stays <code>null</code>.</li>
+        <li>A null source dictionary → empty dictionary, also through <code>MapFrom</code> and in nested maps.</li>
         <li>Constructor-initialized non-null defaults (e.g. <code>= new List&lt;int&gt; { 1, 2, 3 }</code>) are preserved when no source mapping applies.</li>
       </ul>
+
+      <p>Other flattened members follow the same idea: when <code>Customer</code> is null, <code>CustomerName</code> becomes <code>null</code> and <code>CustomerAge</code> becomes <code>0</code>, also when mapping onto an existing object.</p>
 
       <p>For update or PATCH models, where <code>null</code> means "not provided" and an empty list means "clear it", keep the <code>null</code> with these two settings:</p>
 
