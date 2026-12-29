@@ -20,6 +20,7 @@ internal sealed class TypeMap
     public bool HasReverseMap { get; set; }
     public TypePair? ReverseMapOrigin { get; set; }
     public Type? DefinedInProfile { get; set; }
+    public bool? AllowNullCollections { get; set; }
     public List<string>? AlsoDefinedIn { get; set; }
     public bool IncludeAllDerivedFlag { get; set; }
     public Func<object, object?, ResolutionContext, object>? ConvertUsingFunc { get; set; }

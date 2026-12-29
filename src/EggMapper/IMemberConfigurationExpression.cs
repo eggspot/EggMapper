@@ -56,4 +56,10 @@ public interface IMemberConfigurationExpression<TSource, TDestination, TMember>
 
     /// <summary>Keeps the destination's existing value instead of mapping the member.</summary>
     void UseDestinationValue();
+
+    /// <summary>
+    /// Keeps a null source collection or dictionary as null for this member, whatever <c>AllowNullCollections</c> says.
+    /// <c>NullSubstitute</c> still wins. Other members already map null to null.
+    /// </summary>
+    void AllowNull();
 }

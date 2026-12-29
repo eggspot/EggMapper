@@ -73,6 +73,7 @@ internal sealed class MapperConfigurationExpression : IMapperConfigurationExpres
         foreach (var typeMap in profile.GetTypeMaps())
         {
             typeMap.DefinedInProfile = profile.GetType();
+            typeMap.AllowNullCollections = profile.AllowNullCollections;
             RegisterTypeMap(typeMap);
         }
     }
@@ -469,6 +470,12 @@ internal sealed class MemberConfigurationExpression<TSource, TDestination, TMemb
     {
         ThrowIfReadOnly();
         _propMap.UseDestinationValue = true;
+    }
+
+    public void AllowNull()
+    {
+        ThrowIfReadOnly();
+        _propMap.AllowNull = true;
     }
 }
 

@@ -233,7 +233,7 @@ app.MapPatch("/products/{id}", async (int id, UpdateProductRequest req, AppDbCon
           <tr><td><code>AddProfile(Profile profile)</code></td><td><code>void</code></td><td>Register a pre-constructed <code>Profile</code> instance</td></tr>
           <tr><td><code>AddProfiles(params Assembly[] assemblies)</code></td><td><code>void</code></td><td>Scan assemblies and register all <code>Profile</code> subclasses</td></tr>
                   <tr><td><code>EnumMapping</code></td><td><code>EnumMappingMode</code></td><td>How a value of one enum type maps to a different enum type: <code>ByName</code> (default; exact name, then ignoring case, else by value, like AutoMapper) or <code>ByValue</code>. Per pair: <code>CreateMap&lt;EA,EB&gt;().ConvertUsingEnumMapping(o =&gt; o.MapByName())</code></td></tr>
-                  <tr><td><code>AllowNullCollections</code></td><td><code>bool</code></td><td>When <code>true</code>, a null source collection or dictionary maps to null. Default <code>false</code>: it maps to an empty one, like AutoMapper</td></tr>
+                  <tr><td><code>AllowNullCollections</code></td><td><code>bool</code></td><td>When <code>true</code>, a null source collection or dictionary maps to null. Default <code>false</code>: it maps to an empty one, like AutoMapper. A <code>Profile</code> can set its own value for its maps</td></tr>
                   <tr><td><code>InitializeUnmatchedCollections</code></td><td><code>bool</code></td><td>Default <code>true</code>: a null destination collection with no matching source member is set to empty. When <code>false</code>, it is left untouched, like AutoMapper</td></tr>
         </tbody>
       </table></div>
@@ -285,6 +285,7 @@ var dto = mapper.Map&lt;Result&lt;Order&gt;, ResultDto&lt;Order&gt;&gt;(result);
           <tr><td><code>ForMember(dst =&gt; dst.Prop, opt =&gt; opt.Condition(s =&gt; ...))</code></td><td>Map only when predicate is true</td></tr>
           <tr><td><code>ForMember(dst =&gt; dst.Prop, opt =&gt; opt.PreCondition(s =&gt; ...))</code></td><td>Skip source read when predicate is false</td></tr>
           <tr><td><code>ForMember(dst =&gt; dst.Prop, opt =&gt; opt.NullSubstitute(value))</code></td><td>Use fallback when source is null</td></tr>
+          <tr><td><code>ForMember(dst =&gt; dst.Prop, opt =&gt; opt.AllowNull())</code></td><td>Keep a null source collection or dictionary as null for this member</td></tr>
           <tr><td><code>ForPath(dst =&gt; dst.A.B.Prop, opt =&gt; opt.MapFrom(...))</code></td><td>Map to a deeply nested destination path</td></tr>
           <tr><td><code>ReverseMap()</code></td><td>Also register the inverse mapping</td></tr>
           <tr><td><code>BeforeMap(Action&lt;TSrc, TDst&gt;)</code></td><td>Hook called before any property is mapped</td></tr>

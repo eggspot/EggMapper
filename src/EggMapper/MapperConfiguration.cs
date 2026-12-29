@@ -643,6 +643,7 @@ public sealed class MapperConfiguration
                     UseValue             = pm.UseValue,
                     HasUseValue          = pm.HasUseValue,
                     UseDestinationValue  = pm.UseDestinationValue,
+                    AllowNull            = pm.AllowNull,
                     SourceMemberName     = pm.SourceMemberName,
                     ValueResolverFactory = pm.ValueResolverFactory,
                 });

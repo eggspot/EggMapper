@@ -147,6 +147,7 @@ internal static class ExpressionBuilder
         if (ReflectionHelper.IsCollectionType(typeMap.SourceType)) return null;
         if (ReflectionHelper.IsCollectionType(typeMap.DestinationType)) return null;
 
+        globalConverters = globalConverters?.ForMap(typeMap);
         var srcType  = typeMap.SourceType;
         var destType = typeMap.DestinationType;
 
@@ -211,6 +212,7 @@ internal static class ExpressionBuilder
 
         foreach (var propMap in typeMap.PropertyMaps)
         {
+            if (propMap.OnlyAllowsNull) continue;
             processedDestProps.Add(propMap.DestinationProperty.Name);
             if (propMap.Ignored) continue;
 
@@ -297,6 +299,7 @@ internal static class ExpressionBuilder
         if (ReflectionHelper.IsCollectionType(srcElem) || ReflectionHelper.IsCollectionType(destElem)) return null;
         if (EnumConversion.IsEnumPair(srcElem, destElem)) return null;
 
+        globalConverters = globalConverters?.ForMap(elemTypeMap);
         var destElemDetails = TypeDetails.Get(destElem);
         var destCtor = destElemDetails.ParameterlessCtor;
         (ConstructorInfo Ctor, ParameterInfo[] Params)? bestCtorList = null;
@@ -337,6 +340,7 @@ internal static class ExpressionBuilder
 
         foreach (var propMap in elemTypeMap.PropertyMaps)
         {
+            if (propMap.OnlyAllowsNull) continue;
             processedProps.Add(propMap.DestinationProperty.Name);
             if (propMap.Ignored) continue;
             if (propMap.Condition != null || propMap.FullCondition != null
@@ -516,6 +520,7 @@ internal static class ExpressionBuilder
         TypeConversionRegistry? globalConverters = null,
         ConstructedMemberVariables? constructedMembers = null)
     {
+        globalConverters = globalConverters?.ForMember(destProp.Name);
         var srcType    = srcProp.PropertyType;
         var destType   = destProp.PropertyType;
         var srcAccess  = Expression.Property(srcParam, srcProp);
@@ -690,6 +695,7 @@ internal static class ExpressionBuilder
 
         if (srcType == destType) return null;
 
+        globalConverters = globalConverters?.ForMap(childTypeMap);
         var childDestDetailsCfn = TypeDetails.Get(destType);
         var childDestCtor = childDestDetailsCfn.ParameterlessCtor;
         (ConstructorInfo Ctor, ParameterInfo[] Params)? bestCtorCfn = null;
@@ -729,6 +735,7 @@ internal static class ExpressionBuilder
 
         foreach (var pm in childTypeMap.PropertyMaps)
         {
+            if (pm.OnlyAllowsNull) continue;
             processedProps.Add(pm.DestinationProperty.Name);
             if (pm.Ignored) continue;
             if (pm.HasUseValue)
@@ -825,6 +832,7 @@ internal static class ExpressionBuilder
         {
             var elemCtor = TypeDetails.Get(destElem).ParameterlessCtor;
             if (!CanInlineChildMap(elemTypeMap)) return null;
+            var elemConverters = globalConverters?.ForMap(elemTypeMap);
 
             var elemSrcParam = Expression.Parameter(srcElem, "es");
             var elemDestVar = Expression.Variable(destElem, "ed");
@@ -841,7 +849,7 @@ internal static class ExpressionBuilder
                 newElemExpr = bestCtorCol == null
                     ? Expression.New(destElem)
                     : Expression.New(bestCtorCol.Value.Ctor,
-                        BuildCtorArgExpressions(bestCtorCol.Value.Params, elemSrcParam, srcElemDetails2, globalConverters));
+                        BuildCtorArgExpressions(bestCtorCol.Value.Params, elemSrcParam, srcElemDetails2, elemConverters));
             }
             elemStmts.Add(Expression.Assign(elemDestVar, newElemExpr));
 
@@ -851,13 +859,14 @@ internal static class ExpressionBuilder
 
             foreach (var pm in elemTypeMap.PropertyMaps)
             {
+                if (pm.OnlyAllowsNull) continue;
                 processed.Add(pm.DestinationProperty.Name);
                 if (pm.Ignored) continue;
                 if (pm.SourceMemberName != null)
                 {
                     elemSrcDetails.ReadableByName.TryGetValue(pm.SourceMemberName, out var sp);
                     if (sp == null) continue;
-                    var a = TryBuildSimpleInlineAssign(elemSrcParam, elemDestVar, sp, pm.DestinationProperty, globalConverters);
+                    var a = TryBuildSimpleInlineAssign(elemSrcParam, elemDestVar, sp, pm.DestinationProperty, elemConverters);
                     if (a == null) return null;
                     elemStmts.Add(a);
                 }
@@ -874,16 +883,16 @@ internal static class ExpressionBuilder
                 {
                     if (elemFlatGroups.TryAdd(dp, elemSrcDetails)) continue;
                     if (ReflectionHelper.HasFlattenedSource(dp.Name, elemSrcDetails)) return null;
-                    var emptyInit = BuildEnsureCollectionInitializedExpr(elemDestVar, dp, globalConverters);
+                    var emptyInit = BuildEnsureCollectionInitializedExpr(elemDestVar, dp, elemConverters);
                     if (emptyInit != null) elemStmts.Add(emptyInit);
                     continue;
                 }
-                var a = TryBuildSimpleInlineAssign(elemSrcParam, elemDestVar, sp, dp, globalConverters);
+                var a = TryBuildSimpleInlineAssign(elemSrcParam, elemDestVar, sp, dp, elemConverters);
                 if (a == null) return null;
                 elemStmts.Add(a);
             }
 
-            if (!elemFlatGroups.TryEmit(elemSrcParam, elemDestVar, elemStmts, globalConverters)) return null;
+            if (!elemFlatGroups.TryEmit(elemSrcParam, elemDestVar, elemStmts, elemConverters)) return null;
 
             elemStmts.Add(elemDestVar);
             var elemBody = Expression.Block(new[] { elemDestVar }, elemStmts);
@@ -992,6 +1001,7 @@ internal static class ExpressionBuilder
         if (ReflectionHelper.IsCollectionType(typeMap.SourceType)) return false;
         if (ReflectionHelper.IsCollectionType(typeMap.DestinationType)) return false;
 
+        globalConverters = globalConverters?.ForMap(typeMap);
         var srcType  = typeMap.SourceType;
         var destType = typeMap.DestinationType;
 
@@ -1040,6 +1050,7 @@ internal static class ExpressionBuilder
 
         foreach (var propMap in typeMap.PropertyMaps)
         {
+            if (propMap.OnlyAllowsNull) continue;
             processedDestProps.Add(propMap.DestinationProperty.Name);
             if (propMap.Ignored) continue;
 
@@ -1127,6 +1138,7 @@ internal static class ExpressionBuilder
         ParameterExpression ctxParam,
         TypeConversionRegistry? globalConverters = null)
     {
+        globalConverters = globalConverters?.ForMember(destProp.Name);
         var srcType    = srcProp.PropertyType;
         var destType   = destProp.PropertyType;
         var srcAccess  = Expression.Property(sVar, srcProp);
@@ -1293,6 +1305,7 @@ internal static class ExpressionBuilder
 
         if (!CanInlineChildMap(childTypeMap)) return null;
 
+        globalConverters = globalConverters?.ForMap(childTypeMap);
         var childDestDetailsTn = TypeDetails.Get(destType);
         var childDestCtor = childDestDetailsTn.ParameterlessCtor;
         (ConstructorInfo Ctor, ParameterInfo[] Params)? bestCtorTn = null;
@@ -1329,6 +1342,7 @@ internal static class ExpressionBuilder
 
         foreach (var pm in childTypeMap.PropertyMaps)
         {
+            if (pm.OnlyAllowsNull) continue;
             processedProps.Add(pm.DestinationProperty.Name);
             if (pm.Ignored) continue;
 
@@ -1396,6 +1410,7 @@ internal static class ExpressionBuilder
         PropertyInfo srcProp, PropertyInfo destProp,
         TypeConversionRegistry? globalConverters = null)
     {
+        globalConverters = globalConverters?.ForMember(destProp.Name);
         var srcType = srcProp.PropertyType;
         var destType = destProp.PropertyType;
         var srcAccess = Expression.Property(srcVar, srcProp);
@@ -1554,7 +1569,8 @@ internal static class ExpressionBuilder
             {
                 var nestedAccess = Expression.Property(navAccess, nestedProp);
                 var destAccess = Expression.Property(dVar, destProp);
-                var assign = TryBuildFlattenedAssignExpr(nestedAccess, destAccess, nestedProp.PropertyType, destProp.PropertyType, conversions);
+                var memberConversions = conversions?.ForMember(destProp.Name);
+                var assign = TryBuildFlattenedAssignExpr(nestedAccess, destAccess, nestedProp.PropertyType, destProp.PropertyType, memberConversions);
                 if (assign != null) stmts.Add(assign);
             }
             return;
@@ -1568,10 +1584,11 @@ internal static class ExpressionBuilder
         {
             var nestedAccess = Expression.Property(navVar, nestedProp);
             var destAccess = Expression.Property(dVar, destProp);
-            var assign = TryBuildFlattenedAssignExpr(nestedAccess, destAccess, nestedProp.PropertyType, destProp.PropertyType, conversions);
+            var memberConversions = conversions?.ForMember(destProp.Name);
+            var assign = TryBuildFlattenedAssignExpr(nestedAccess, destAccess, nestedProp.PropertyType, destProp.PropertyType, memberConversions);
             if (assign == null) continue;
             innerStmts.Add(assign);
-            nullNavStmts.Add(Expression.Assign(destAccess, BuildNullFlattenedValueExpr(destProp.PropertyType, conversions)));
+            nullNavStmts.Add(Expression.Assign(destAccess, BuildNullFlattenedValueExpr(destProp.PropertyType, memberConversions)));
         }
 
         if (innerStmts.Count == 0) return;
@@ -1656,6 +1673,7 @@ internal static class ExpressionBuilder
         TypeDetails srcDetails,
         TypeConversionRegistry? conversions = null)
     {
+        conversions = conversions?.ForMember(destProp.Name);
         var chain = TryGetFlattenedPropertyChain(destProp.Name, destProp.PropertyType, srcDetails);
         if (chain == null || chain.Count < 2) return null;
 
@@ -1856,6 +1874,7 @@ internal static class ExpressionBuilder
         int defaultMaxDepth = 32,
         TypeConversionRegistry? conversions = null)
     {
+        conversions = conversions?.ForMap(typeMap);
         var factory = BuildFactory(typeMap, conversions);
         var ctxCtor = typeMap.CustomConstructorWithCtx;
         var srcDetails = TypeDetails.Get(typeMap.SourceType);
@@ -1867,6 +1886,7 @@ internal static class ExpressionBuilder
 
         foreach (var propMap in typeMap.EffectivePropertyMaps ?? typeMap.PropertyMaps)
         {
+            if (propMap.OnlyAllowsNull) continue;
             var propName = propMap.DestinationProperty.Name;
             processedDestProps.Add(propName);
             if (propMap.Ignored) continue;
@@ -1979,6 +1999,7 @@ internal static class ExpressionBuilder
         if (propMap.UseDestinationValue) return null;
 
         var destProp = propMap.DestinationProperty;
+        conversions = conversions?.ForMember(destProp.Name);
         var setter = GetOrBuildSetter(destProp);
 
         if (propMap.HasUseValue)
@@ -2074,6 +2095,7 @@ internal static class ExpressionBuilder
         CompiledMapStore compiledMaps,
         TypeConversionRegistry? conversions)
     {
+        conversions = conversions?.ForMember(destProp.Name);
         srcDetails.ReadableByName.TryGetValue(destProp.Name, out var srcProp);
 
         if (srcProp != null)
@@ -2572,6 +2594,7 @@ internal static class ExpressionBuilder
 
         foreach (var propMap in typeMap.PropertyMaps)
         {
+            if (propMap.OnlyAllowsNull) continue;
             processedProps.Add(propMap.DestinationProperty.Name);
             if (propMap.Ignored) continue;
 
