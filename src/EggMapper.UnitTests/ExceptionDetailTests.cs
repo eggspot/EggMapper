@@ -73,7 +73,7 @@ public class ExceptionDetailTests
         var mapper = new MapperConfiguration(cfg => { }).CreateMapper();
 
         // Map<List<A>, List<B>> with no element map → tells you which element CreateMap is missing
-        var act = () => mapper.Map<List<SourceA>, List<DestB>>(new List<SourceA>());
+        var act = () => mapper.Map<List<SourceA>, List<DestB>>(new List<SourceA> { new() });
 
         act.Should().Throw<MappingException>()
             .WithMessage("*List<SourceA> -> List<DestB>*")

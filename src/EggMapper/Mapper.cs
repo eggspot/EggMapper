@@ -560,6 +560,9 @@ public sealed class Mapper : IMapper
                         $"single-argument constructor accepting List<T> or any of its interfaces.");
                 }
 
+                if (IsEmpty(srcEnum) && Execution.ExpressionBuilder.TryCreateEmptyCollection(destinationType) is { } empty)
+                    return empty;
+
                 throw new InvalidOperationException(
                     $"No mapping configured for collection {TypeNameHelper.Pair(sourceType, destinationType)}. " +
                     $"Register the element mapping: CreateMap<{TypeNameHelper.Readable(srcElemType)}, {TypeNameHelper.Readable(destElemType)}>().");
@@ -577,6 +580,13 @@ public sealed class Mapper : IMapper
             return enumBoxed(source, destination, GetContext(items));
 
         throw new InvalidOperationException(_config.DescribeMissingMap(sourceType, destinationType));
+    }
+
+    private static bool IsEmpty(IEnumerable source)
+    {
+        if (source is ICollection collection) return collection.Count == 0;
+        foreach (var _ in source) return false;
+        return true;
     }
 
     internal Func<TSource, TDestination, TDestination>? GetCachedCtxFreeMap<TSource, TDestination>()

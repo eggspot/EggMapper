@@ -1754,6 +1754,9 @@ internal static class ExpressionBuilder
         return Activator.CreateInstance(destType)!;
     }
 
+    internal static object? TryCreateEmptyCollection(Type destType)
+        => FindEmptyCollectionType(destType) == null ? null : CreateEmptyCollection(destType);
+
     private static bool KeepsNullCollection(Type destType, TypeConversionRegistry? conversions)
         => conversions is { AllowNullCollections: true } && !destType.IsValueType;
 
