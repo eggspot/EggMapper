@@ -397,8 +397,14 @@ internal sealed class MemberConfigurationExpression<TSource, TDestination, TMemb
     public void MapFrom<TSourceMember>(Func<TSource, TDestination, TMember, TSourceMember> mapFunction)
     {
         ThrowIfReadOnly();
+        var destinationMember = _propMap.DestinationProperty;
+        Func<object, object?>? readCurrent = null;
         _propMap.CustomResolver = (src, dest) =>
-            mapFunction((TSource)src, dest is TDestination td ? td : default!, default!);
+        {
+            if (dest is not TDestination td) return mapFunction((TSource)src, default!, default!);
+            readCurrent ??= Execution.ExpressionBuilder.GetCurrentValueReader(destinationMember);
+            return mapFunction((TSource)src, td, readCurrent(td) is TMember current ? current : default!);
+        };
     }
 
     public void MapFrom<TSourceMember>(Func<TSource, TDestination, TMember, ResolutionContext, TSourceMember> mapFunction)

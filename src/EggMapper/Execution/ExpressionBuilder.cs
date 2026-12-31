@@ -46,6 +46,9 @@ internal static class ExpressionBuilder
     private static Func<object, object?> GetOrBuildGetter(PropertyInfo prop) =>
         Getters.GetOrAdd(prop, BuildGetter);
 
+    internal static Func<object, object?> GetCurrentValueReader(PropertyInfo destProp) =>
+        destProp.GetGetMethod() != null ? GetOrBuildGetter(destProp) : static _ => null;
+
     private static Action<object, object?> GetOrBuildSetter(PropertyInfo prop) =>
         Setters.GetOrAdd(prop, BuildSetter);
 
@@ -2011,6 +2014,7 @@ internal static class ExpressionBuilder
         if (propMap.ValueResolverFactory != null)
         {
             var factory = propMap.ValueResolverFactory;
+            var readCurrent = GetCurrentValueReader(destProp);
             var getter = propMap.SourceMemberName != null && srcDetails.ReadableByName.TryGetValue(propMap.SourceMemberName, out var resolverSrcProp)
                 ? GetOrBuildGetter(resolverSrcProp)
                 : null;
@@ -2023,7 +2027,7 @@ internal static class ExpressionBuilder
                         "IMemberValueResolver requires DI. Use services.AddEggMapper() for dependency injection.");
                 var resolver = factory(ctx.ServiceProvider);
                 object? val;
-                try { val = resolver(src, dest, null, ctx); }
+                try { val = resolver(src, dest, readCurrent(dest), ctx); }
                 catch (NullReferenceException) { val = null; }
                 setter(dest, MapResolvedValue(val, destType, ctx, conversions));
             };
@@ -2032,6 +2036,7 @@ internal static class ExpressionBuilder
         if (propMap.ContextResolver != null)
         {
             var resolver = propMap.ContextResolver;
+            var readCurrent = GetCurrentValueReader(destProp);
             var condition = propMap.Condition;
             var fullCondition = propMap.FullCondition;
             var preCondition = propMap.PreCondition;
@@ -2044,7 +2049,7 @@ internal static class ExpressionBuilder
                 if (fullCondition != null && !fullCondition(src, dest)) return;
 
                 object? val;
-                try { val = resolver(src, dest, null, ctx); }
+                try { val = resolver(src, dest, readCurrent(dest), ctx); }
                 catch (NullReferenceException) { val = null; }
                 setter(dest, MapResolvedValue(val, destType, ctx, conversions));
             };
