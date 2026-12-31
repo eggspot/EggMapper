@@ -128,6 +128,9 @@ public sealed class MapperConfiguration
         ResolveIncludeBaseChains();
     }
 
+    internal object? CreateNullSourceCollection(Type destinationType)
+        => Execution.ExpressionBuilder.TryCreateNullSourceCollection(destinationType, _globalConverters);
+
     /// <summary>
     /// Compiles every registered type map now instead of on its first use. Type maps compile lazily by default;
     /// call this at startup or in a test to surface mapping errors before the first <c>Map</c> call.

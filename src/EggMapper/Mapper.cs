@@ -34,7 +34,7 @@ public sealed class Mapper : IMapper
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public TDestination Map<TDestination>(object? source)
     {
-        if (source == null) return default!;
+        if (source == null) return MapNullSource<TDestination>();
         var sourceType = source.GetType();
         var entry = ObjectSourceCache<TDestination>.Entry;
         if (entry != null && entry.SourceType == sourceType && entry.Generation == _generation)
@@ -44,6 +44,10 @@ public sealed class Mapper : IMapper
             return (TDestination)previous.Map(source, null, previous.NeedsContext ? GetContext() : null!);
         return MapObjectSourceSlow<TDestination>(source);
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private TDestination MapNullSource<TDestination>()
+        => _config.CreateNullSourceCollection(typeof(TDestination)) is TDestination empty ? empty : default!;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private TDestination MapObjectSourceSlow<TDestination>(object source)
@@ -84,7 +88,7 @@ public sealed class Mapper : IMapper
                 return (TDestination)del(source!, null, ctx);
             }
         }
-        return default!;
+        return MapNullSource<TDestination>();
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -170,7 +174,7 @@ public sealed class Mapper : IMapper
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public TDestination Map<TSource, TDestination>(TSource source, TDestination destination)
     {
-        if (source == null) return destination;
+        if (source == null) return destination == null ? MapNullSource<TDestination>() : destination;
         var entry = FastCache<TSource, TDestination>.Entry;
         if (entry != null && entry.Generation == _generation)
             return entry.Func(source, destination);
@@ -244,7 +248,7 @@ public sealed class Mapper : IMapper
 
     public TDestination Map<TDestination>(object? source, Action<IMappingOperationOptions<object, TDestination>> opts)
     {
-        if (source == null) return default!;
+        if (source == null) return MapNullSource<TDestination>();
         if (opts != null)
         {
             var options = new MappingOperationOptions<object, TDestination>();
@@ -273,7 +277,7 @@ public sealed class Mapper : IMapper
 
     private TDestination MapWithItems<TSource, TDestination>(TSource source, IDictionary<string, object>? items)
     {
-        if (source == null) return default!;
+        if (source == null) return MapNullSource<TDestination>();
         var key = new TypePair(typeof(TSource), typeof(TDestination));
         if (_config.TryGetOrCompileMap(key, out var del))
         {
