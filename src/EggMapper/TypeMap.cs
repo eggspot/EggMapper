@@ -19,6 +19,7 @@ internal sealed class TypeMap
     public int MaxDepth { get; set; }
     public bool HasReverseMap { get; set; }
     public TypePair? ReverseMapOrigin { get; set; }
+    public TypeMap? ReversedMap { get; set; }
     public Type? DefinedInProfile { get; set; }
     public bool? AllowNullCollections { get; set; }
     public List<string>? AlsoDefinedIn { get; set; }

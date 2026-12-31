@@ -217,7 +217,8 @@ internal sealed class MappingExpression<TSource, TDestination> : IMappingExpress
         {
             SourceType = typeof(TDestination),
             DestinationType = typeof(TSource),
-            ReverseMapOrigin = new TypePair(typeof(TSource), typeof(TDestination))
+            ReverseMapOrigin = new TypePair(typeof(TSource), typeof(TDestination)),
+            ReversedMap = _typeMap
         };
         _registerTypeMap(reverseTypeMap);
         return this;

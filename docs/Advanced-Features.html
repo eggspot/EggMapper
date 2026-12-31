@@ -115,6 +115,12 @@ cfg.CreateMap&lt;Customer, CustomerDto&gt;()
       <pre><code class="language-csharp">cfg.CreateMap&lt;Order, OrderDto&gt;().ReverseMap();
 // Registers: Order -&gt; OrderDto  AND  OrderDto -&gt; Order</code></pre>
 
+      <p>A <code>MapFrom</code> that reads one source property is inverted too. Computed values and nested paths such as <code>s.Address.City</code> are not: configure that direction with its own <code>CreateMap</code>.</p>
+
+      <pre><code class="language-csharp">cfg.CreateMap&lt;Order, OrderDto&gt;()
+    .ForMember(d =&gt; d.Reference, o =&gt; o.MapFrom(s =&gt; s.Number))
+    .ReverseMap(); // OrderDto.Reference -&gt; Order.Number</code></pre>
+
       <h3>Real-world use: API request/response symmetry</h3>
 
       <pre><code class="language-csharp">cfg.CreateMap&lt;Product, ProductDto&gt;().ReverseMap();
