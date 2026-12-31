@@ -24,6 +24,10 @@ internal sealed class PropertyMap
     public Func<IServiceProvider, Func<object, object?, object?, ResolutionContext, object?>>? ValueResolverFactory { get; set; }
     public LambdaExpression? MapFromExpression { get; set; }
 
+    public string? DirectSourceMemberName =>
+        SourceMemberName
+        ?? (MapFromExpression?.Body is MemberExpression { Expression: ParameterExpression } member ? member.Member.Name : null);
+
     public bool HasConditions =>
         Condition != null || FullCondition != null || PreCondition != null || MemberCondition != null;
 

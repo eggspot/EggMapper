@@ -27,7 +27,8 @@ public interface IMappingExpression<TSource, TDestination>
 
     /// <summary>
     /// Also registers the map from <typeparamref name="TDestination"/> to <typeparamref name="TSource"/>, matching
-    /// members by name only: <c>MapFrom</c> expressions are not inverted and flattened members are not unflattened.
+    /// members by name and inverting each <c>MapFrom</c> that reads one source property (<c>s =&gt; s.Member</c>). Other
+    /// <c>MapFrom</c> expressions are not inverted and flattened members are not unflattened.
     /// Configure that direction with its own <c>CreateMap</c> when it needs more. Returns this (forward) map.
     /// </summary>
     IMappingExpression<TSource, TDestination> ReverseMap();

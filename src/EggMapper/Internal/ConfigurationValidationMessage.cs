@@ -110,7 +110,7 @@ internal static class ConfigurationValidationMessage
         var forward = $"CreateMap<{TypeNameHelper.Readable(origin.SourceType)}, {TypeNameHelper.Readable(origin.DestinationType)}>()";
         var reverse = $"CreateMap<{TypeNameHelper.Readable(typeMap.SourceType)}, {TypeNameHelper.Readable(typeMap.DestinationType)}>()";
         sb.Append("\n  Created by .ReverseMap() on ").Append(forward)
-          .Append(", which maps by name only. Configure this direction with its own ").Append(reverse).Append('.');
+          .Append(", which maps by name and inverts only MapFrom calls that read one property. Configure this direction with its own ").Append(reverse).Append('.');
     }
 
     private static List<string> PairHeaders(IReadOnlyList<InvalidMap> unmappedMaps)

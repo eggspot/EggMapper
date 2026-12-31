@@ -123,6 +123,9 @@ public sealed class MapperConfiguration
             expr.GetGlobalConverters(), expr.GetEnumMapping(),
             expr.AllowNullCollections, expr.InitializeUnmatchedCollections, _typeMaps.Values);
 
+        foreach (var typeMap in _typeMaps.Values)
+            InvertMapFromMembers(typeMap);
+
         ResolveIncludeAllDerived();
 
         ResolveIncludeBaseChains();
@@ -338,6 +341,27 @@ public sealed class MapperConfiguration
 
         foreach (var kvp in typeMaps) Visit(kvp.Value);
         return result;
+    }
+
+    private static void InvertMapFromMembers(TypeMap reverseMap)
+    {
+        if (reverseMap.ReversedMap == null) return;
+
+        var destDetails = TypeDetails.Get(reverseMap.DestinationType);
+        foreach (var forward in reverseMap.ReversedMap.PropertyMaps)
+        {
+            if (forward.Ignored || forward.DestinationProperty.GetGetMethod() == null) continue;
+            if (forward.DirectSourceMemberName is not { } name) continue;
+            var destProp = destDetails.WritableProperties.FirstOrDefault(p => p.Name == name);
+            if (destProp?.GetSetMethod() == null) continue;
+
+            reverseMap.PropertyMaps.RemoveAll(p => p.DestinationProperty.Name == name);
+            reverseMap.PropertyMaps.Add(new PropertyMap
+            {
+                DestinationProperty = destProp,
+                SourceMemberName = forward.DestinationProperty.Name
+            });
+        }
     }
 
     private void ResolveIncludeAllDerived()

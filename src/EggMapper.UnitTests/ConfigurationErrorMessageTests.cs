@@ -167,7 +167,7 @@ public class ConfigurationErrorMessageTests
     {
         var message = ValidationMessage(cfg => cfg.CreateMap<Wide, Narrow>().ReverseMap());
 
-        message.Should().Contain("Created by .ReverseMap() on CreateMap<Wide, Narrow>(), which maps by name only. Configure this direction with its own CreateMap<Narrow, Wide>().");
+        message.Should().Contain("Created by .ReverseMap() on CreateMap<Wide, Narrow>(), which maps by name and inverts only MapFrom calls that read one property. Configure this direction with its own CreateMap<Narrow, Wide>().");
         message.Should().NotContain("was ignored");
     }
 
