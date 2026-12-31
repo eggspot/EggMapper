@@ -21,6 +21,10 @@ public interface IMapperConfigurationExpression
 
     void AddProfile<TProfile>() where TProfile : Profile, new();
     void AddProfile(Profile profile);
+
+    /// <summary>Adds the profile of type <paramref name="profileType"/>, which needs a public parameterless constructor.</summary>
+    void AddProfile(Type profileType);
+
     void AddProfiles(IEnumerable<Assembly> assemblies);
 
     /// <summary>

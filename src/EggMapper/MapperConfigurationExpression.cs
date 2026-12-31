@@ -68,6 +68,13 @@ internal sealed class MapperConfigurationExpression : IMapperConfigurationExpres
     public void AddProfile<TProfile>() where TProfile : Profile, new()
         => AddProfile(new TProfile());
 
+    public void AddProfile(Type profileType)
+    {
+        if (!typeof(Profile).IsAssignableFrom(profileType))
+            throw new ArgumentException($"{TypeNameHelper.Readable(profileType)} is not a Profile.", nameof(profileType));
+        AddProfile((Profile)Activator.CreateInstance(profileType)!);
+    }
+
     public void AddProfile(Profile profile)
     {
         foreach (var typeMap in profile.GetTypeMaps())

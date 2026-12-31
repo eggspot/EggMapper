@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
 using System.Runtime.ExceptionServices;
 using EggMapper.Internal;
@@ -100,6 +101,15 @@ public sealed class MapperConfiguration
         ctxFreeMap = System.Linq.Expressions.Expression.Lambda(funcType, body, source, existing).Compile();
         boxedMap = Execution.ExpressionBuilder.CreateBoxedWrapper(sourceType, destinationType, ctxFreeMap);
         return true;
+    }
+
+    /// <summary>
+    /// Same as the constructor without <paramref name="loggerFactory"/>, which EggMapper does not use. It is accepted so
+    /// that code written for AutoMapper 15 or later compiles unchanged.
+    /// </summary>
+    public MapperConfiguration(Action<IMapperConfigurationExpression> configure, ILoggerFactory? loggerFactory)
+        : this(configure)
+    {
     }
 
     public MapperConfiguration(Action<IMapperConfigurationExpression> configure)
