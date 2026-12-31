@@ -121,6 +121,26 @@ public class MapFromCurrentValueTests
         mapper.Map<Source, WriteOnlyDest>(new Source()).Read().Should().Be("default");
     }
 
+    public class LazyDest
+    {
+        private string? _name;
+        public string? Name { get => _name!.Trim(); set => _name = value; }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MapFrom_DestinationGetterThrows_IsReportedInsteadOfLosingTheValue(bool withContext)
+    {
+        var mapper = Create(cfg => cfg.CreateMap<Source, LazyDest>().ForMember(d => d.Name, o =>
+        {
+            if (withContext) o.MapFrom((s, d, current, ctx) => s.Name);
+            else o.MapFrom((s, d, current) => s.Name);
+        }));
+
+        mapper.Invoking(m => m.Map<Source, LazyDest>(new Source { Name = "new" })).Should().Throw<MappingException>();
+    }
+
     [Fact]
     public void MapFrom_IncludeBase_ReceivesCurrentValue()
     {

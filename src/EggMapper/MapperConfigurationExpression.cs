@@ -76,6 +76,15 @@ internal sealed class MapperConfigurationExpression : IMapperConfigurationExpres
             typeMap.AllowNullCollections = profile.AllowNullCollections;
             RegisterTypeMap(typeMap);
         }
+
+        foreach (var openGenericMap in profile.GetOpenGenericTypeMaps())
+        {
+            var typeMap = openGenericMap.Value;
+            typeMap.DefinedInProfile = profile.GetType();
+            typeMap.AllowNullCollections = profile.AllowNullCollections;
+            if (!_openGenericTypeMaps.ContainsKey(openGenericMap.Key))
+                _openGenericTypeMaps[openGenericMap.Key] = typeMap;
+        }
     }
 
     public void AddProfiles(IEnumerable<Assembly> assemblies)
@@ -382,6 +391,7 @@ internal sealed class MemberConfigurationExpression<TSource, TDestination, TMemb
     public void MapFrom<TSourceMember>(Expression<Func<TSource, TSourceMember>> mapExpression)
     {
         ThrowIfReadOnly();
+        _propMap.ClearResolver();
         _propMap.MapFromExpression = mapExpression;
         var compiled = mapExpression.Compile();
         _propMap.CustomResolver = (src, dest) => compiled((TSource)src);
@@ -390,26 +400,18 @@ internal sealed class MemberConfigurationExpression<TSource, TDestination, TMemb
     public void MapFrom<TSourceMember>(Func<TSource, TDestination, TSourceMember> mapFunction)
     {
         ThrowIfReadOnly();
+        _propMap.ClearResolver();
         _propMap.CustomResolver = (src, dest) =>
             mapFunction((TSource)src, dest is TDestination td ? td : default!);
     }
 
     public void MapFrom<TSourceMember>(Func<TSource, TDestination, TMember, TSourceMember> mapFunction)
-    {
-        ThrowIfReadOnly();
-        var destinationMember = _propMap.DestinationProperty;
-        Func<object, object?>? readCurrent = null;
-        _propMap.CustomResolver = (src, dest) =>
-        {
-            if (dest is not TDestination td) return mapFunction((TSource)src, default!, default!);
-            readCurrent ??= Execution.ExpressionBuilder.GetCurrentValueReader(destinationMember);
-            return mapFunction((TSource)src, td, readCurrent(td) is TMember current ? current : default!);
-        };
-    }
+        => MapFrom((source, destination, currentMemberValue, _) => mapFunction(source, destination, currentMemberValue));
 
     public void MapFrom<TSourceMember>(Func<TSource, TDestination, TMember, ResolutionContext, TSourceMember> mapFunction)
     {
         ThrowIfReadOnly();
+        _propMap.ClearResolver();
         _propMap.ContextResolver = (src, dest, destMember, ctx) =>
             mapFunction((TSource)src, dest is TDestination td ? td : default!,
                 destMember is TMember tm ? tm : default!, ctx);
@@ -420,6 +422,7 @@ internal sealed class MemberConfigurationExpression<TSource, TDestination, TMemb
     {
         ThrowIfReadOnly();
         var compiled = sourceMember.Compile();
+        _propMap.ClearResolver();
         _propMap.ValueResolverFactory = sp =>
         {
             var resolver = (TValueResolver)ActivatorUtilities.CreateInstance(sp, typeof(TValueResolver));
@@ -434,6 +437,7 @@ internal sealed class MemberConfigurationExpression<TSource, TDestination, TMemb
     public void MapFrom(string sourceMemberName)
     {
         ThrowIfReadOnly();
+        _propMap.ClearResolver();
         _propMap.SourceMemberName = sourceMemberName;
     }
 
@@ -442,14 +446,26 @@ internal sealed class MemberConfigurationExpression<TSource, TDestination, TMemb
     public void Condition(Func<TSource, bool> condition)
     {
         ThrowIfReadOnly();
+        _propMap.MemberCondition = null;
         _propMap.Condition = src => condition((TSource)src);
     }
 
     public void Condition(Func<TSource, TDestination, bool> condition)
     {
         ThrowIfReadOnly();
+        _propMap.MemberCondition = null;
         _propMap.FullCondition = (src, dest) =>
             condition((TSource)src, dest is TDestination td ? td : default!);
+    }
+
+    public void Condition(Func<TSource, TDestination, TMember, bool> condition)
+    {
+        ThrowIfReadOnly();
+        _propMap.Condition = null;
+        _propMap.FullCondition = null;
+        _propMap.MemberConditionSeesMappedValue = typeof(TMember) != typeof(object);
+        _propMap.MemberCondition = (src, dest, value) =>
+            condition((TSource)src, dest is TDestination td ? td : default!, value is TMember member ? member : default!);
     }
 
     public void PreCondition(Func<TSource, bool> condition)
@@ -497,6 +513,7 @@ internal sealed class PathConfigurationExpression<TSource, TDestination, TMember
 
     public void MapFrom<TSourceMember>(Expression<Func<TSource, TSourceMember>> mapExpression)
     {
+        _propMap.ClearResolver();
         _propMap.MapFromExpression = mapExpression;
         var compiled = mapExpression.Compile();
         _propMap.CustomResolver = (src, dest) => compiled((TSource)src);

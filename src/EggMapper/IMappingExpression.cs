@@ -46,7 +46,8 @@ public interface IMappingExpression<TSource, TDestination>
 
     /// <summary>
     /// Inherits the member configuration of the registered <c>CreateMap&lt;TSourceBase, TDestinationBase&gt;()</c>.
-    /// Members configured on this map win.
+    /// Options set for a member on this map win; the options it does not set are inherited, so a <c>Condition</c> here
+    /// keeps an inherited <c>MapFrom</c> or <c>Ignore</c>.
     /// </summary>
     IMappingExpression<TSource, TDestination> IncludeBase<TSourceBase, TDestinationBase>();
 

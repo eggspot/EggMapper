@@ -303,6 +303,17 @@ cfg.CreateMap&lt;SearchFilter, SearchRequest&gt;()
                opt =&gt; opt.Condition((src, dst) =&gt; src.Price != dst.Price));
 // Only update price if it actually changed — useful with Map(src, existingDst)</code></pre>
 
+      <h3>Member condition (source + destination + member value)</h3>
+
+      <p>A condition that also receives the member's value can cover every member with one rule. This update keeps the existing value wherever the source has <code>null</code>:</p>
+
+      <pre><code class="language-csharp">cfg.CreateMap&lt;UserUpdate, User&gt;()
+    .ForAllMembers(opt =&gt; opt.Condition((src, dst, member) =&gt; member != null));
+
+mapper.Map(new UserUpdate { Name = "new" }, existingUser);</code></pre>
+
+      <p>In <code>ForAllMembers</code>, <code>member</code> is the source value. In <code>ForMember</code> it is already mapped to the member's type, so a null <code>int?</code> is seen as <code>0</code> and a null collection as an empty one (or <code>null</code> with <code>AllowNullCollections</code>). <code>NullSubstitute</code> is applied first.</p>
+
       <h3>Real-world example: conditional mapping for API responses</h3>
 
       <pre><code class="language-csharp">cfg.CreateMap&lt;User, UserProfileDto&gt;()
