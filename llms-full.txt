@@ -173,6 +173,8 @@ services.AddEggMapper(typeof(OrderItemDto).Assembly);
 services.AddEggMapper(cfg => cfg.CreateMap<Order, OrderDto>());
 ```
 
+Repeated `AddEggMapper` calls add to the same configuration, so each module can register its own maps.
+
 Registers `MapperConfiguration` (singleton), `IMapper` and `IMapper<S, D>` (transient; each carries the scope's
 `IServiceProvider`, so DI value resolvers get scoped services).
 
