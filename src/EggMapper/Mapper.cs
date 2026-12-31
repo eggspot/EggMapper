@@ -518,6 +518,9 @@ public sealed class Mapper : IMapper
                     if (destinationType.IsAssignableFrom(resultList.GetType()))
                         return resultList;
 
+                    if (Execution.ExpressionBuilder.TryCreateSet(destinationType, destElemType, resultList) is { } set)
+                        return set;
+
                     if (destinationType.IsArray)
                     {
                         var arr = Array.CreateInstance(destElemType, resultList.Count);

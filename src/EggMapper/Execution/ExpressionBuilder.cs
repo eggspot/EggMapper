@@ -2661,6 +2661,8 @@ internal static class ExpressionBuilder
             foreach (var item in source)
                 list.Add(MapElement(item));
 
+            if (TryCreateSet(destCollectionType, destElemType, list) is { } set) return set;
+
             var ctor = FindCollectionWrapperCtor(destCollectionType, list.GetType());
             if (ctor != null)
             {
@@ -2673,6 +2675,12 @@ internal static class ExpressionBuilder
 
             return list;
         }
+    }
+
+    internal static object? TryCreateSet(Type destCollectionType, Type destElemType, IList items)
+    {
+        var setType = typeof(HashSet<>).MakeGenericType(destElemType);
+        return destCollectionType.IsAssignableFrom(setType) ? Activator.CreateInstance(setType, items) : null;
     }
 
     public static Delegate? TryBuildPatchDelegate(TypeMap typeMap, TypeConversionRegistry? conversions = null)
