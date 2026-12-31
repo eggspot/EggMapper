@@ -87,11 +87,13 @@ collections become new collections holding the same elements.
 ## Member options
 
 `ForMember(d => d.X, o => ...)`: `MapFrom(s => expr)`, `MapFrom("SourceName")`, `Ignore()`, `Condition(s => bool)`,
-`PreCondition(s => bool)`, `NullSubstitute(value)`, `UseValue(value)`, `UseDestinationValue()`, `AllowNull()`,
+`Condition((s, d) => bool)`, `Condition((s, d, member) => bool)`, `PreCondition(s => bool)`, `NullSubstitute(value)`,
+`UseValue(value)`, `UseDestinationValue()`, `AllowNull()`,
 `MapFrom<TResolver, TSourceMember>(s => s.Member)` (resolver below). `ForPath(d => d.X, ...)` accepts only a top-level
 destination member; nested paths (`d => d.A.B`) are not supported (they throw, or set a
 top-level member with the same name). `ForAllOtherMembers(o => o.Ignore())` ignores everything not
-configured.
+configured. `ForAllMembers(o => o.Condition((s, d, member) => member != null))` keeps the destination's value wherever the
+source has null.
 
 ```csharp compile
 public class CustomerDto { public string Name { get; set; } = ""; }
@@ -135,7 +137,7 @@ var config = new MapperConfiguration(cfg =>
 config.CompileMappings();
 ```
 
-Also: `ConstructUsing(s => new D(...))`, `IncludeBase<SBase, DBase>()` (inherit a base map's configuration),
+Also: `ConstructUsing(s => new D(...))`, `IncludeBase<SBase, DBase>()` (inherit a base map's configuration, option by option),
 `MaxDepth(n)` (self-referencing types), `CreateMap(typeof(Page<>), typeof(PageDto<>))` (open generics),
 `ConvertUsing<TConverter>()` with `ITypeConverter<S, D>`, call-site options
 `mapper.Map<S, D>(src, opts => opts.AfterMap((s, d) => ...))` with `opts.Items`.

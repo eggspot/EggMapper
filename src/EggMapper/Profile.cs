@@ -19,4 +19,6 @@ public abstract class Profile
         => _cfg.CreateMap(sourceType, destinationType);
 
     internal IEnumerable<TypeMap> GetTypeMaps() => _cfg.GetTypeMaps();
+
+    internal Dictionary<(Type, Type), TypeMap> GetOpenGenericTypeMaps() => _cfg.GetOpenGenericTypeMaps();
 }

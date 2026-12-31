@@ -46,7 +46,7 @@ internal static class ExpressionBuilder
     private static Func<object, object?> GetOrBuildGetter(PropertyInfo prop) =>
         Getters.GetOrAdd(prop, BuildGetter);
 
-    internal static Func<object, object?> GetCurrentValueReader(PropertyInfo destProp) =>
+    private static Func<object, object?> GetCurrentValueReader(PropertyInfo destProp) =>
         destProp.GetGetMethod() != null ? GetOrBuildGetter(destProp) : static _ => null;
 
     private static Action<object, object?> GetOrBuildSetter(PropertyInfo prop) =>
@@ -215,17 +215,12 @@ internal static class ExpressionBuilder
 
         foreach (var propMap in typeMap.PropertyMaps)
         {
-            if (propMap.OnlyAllowsNull) continue;
+            if (propMap.MapsByConvention) continue;
             processedDestProps.Add(propMap.DestinationProperty.Name);
             if (propMap.Ignored) continue;
 
-            if (propMap.Condition != null || propMap.FullCondition != null
-                || propMap.PreCondition != null || propMap.HasNullSubstitute
-                || propMap.UseDestinationValue)
+            if (propMap.HasConditions || propMap.HasNullSubstitute || propMap.UseDestinationValue || propMap.HasResolver)
                 return null;
-
-            if (propMap.CustomResolver != null || propMap.ContextResolver != null
-                || propMap.ValueResolverFactory != null) return null;
 
             if (propMap.HasUseValue)
             {
@@ -343,12 +338,10 @@ internal static class ExpressionBuilder
 
         foreach (var propMap in elemTypeMap.PropertyMaps)
         {
-            if (propMap.OnlyAllowsNull) continue;
+            if (propMap.MapsByConvention) continue;
             processedProps.Add(propMap.DestinationProperty.Name);
             if (propMap.Ignored) continue;
-            if (propMap.Condition != null || propMap.FullCondition != null
-                || propMap.PreCondition != null || propMap.HasNullSubstitute
-                || propMap.CustomResolver != null)
+            if (propMap.HasConditions || propMap.HasNullSubstitute || propMap.HasResolver)
                 return null;
 
             if (propMap.HasUseValue)
@@ -670,9 +663,7 @@ internal static class ExpressionBuilder
         for (int i = 0; i < child.PropertyMaps.Count; i++)
         {
             var pm = child.PropertyMaps[i];
-            if (pm.Condition != null || pm.FullCondition != null || pm.PreCondition != null
-                || pm.HasNullSubstitute || pm.UseDestinationValue
-                || pm.CustomResolver != null || pm.ContextResolver != null || pm.ValueResolverFactory != null)
+            if (pm.HasConditions || pm.HasNullSubstitute || pm.UseDestinationValue || pm.HasResolver)
                 return false;
         }
         return true;
@@ -738,7 +729,7 @@ internal static class ExpressionBuilder
 
         foreach (var pm in childTypeMap.PropertyMaps)
         {
-            if (pm.OnlyAllowsNull) continue;
+            if (pm.MapsByConvention) continue;
             processedProps.Add(pm.DestinationProperty.Name);
             if (pm.Ignored) continue;
             if (pm.HasUseValue)
@@ -862,7 +853,7 @@ internal static class ExpressionBuilder
 
             foreach (var pm in elemTypeMap.PropertyMaps)
             {
-                if (pm.OnlyAllowsNull) continue;
+                if (pm.MapsByConvention) continue;
                 processed.Add(pm.DestinationProperty.Name);
                 if (pm.Ignored) continue;
                 if (pm.SourceMemberName != null)
@@ -1053,17 +1044,12 @@ internal static class ExpressionBuilder
 
         foreach (var propMap in typeMap.PropertyMaps)
         {
-            if (propMap.OnlyAllowsNull) continue;
+            if (propMap.MapsByConvention) continue;
             processedDestProps.Add(propMap.DestinationProperty.Name);
             if (propMap.Ignored) continue;
 
-            if (propMap.Condition != null || propMap.FullCondition != null
-                || propMap.PreCondition != null || propMap.HasNullSubstitute
-                || propMap.UseDestinationValue)
+            if (propMap.HasConditions || propMap.HasNullSubstitute || propMap.UseDestinationValue || propMap.HasResolver)
                 return false;
-
-            if (propMap.CustomResolver != null || propMap.ContextResolver != null
-                || propMap.ValueResolverFactory != null) return false;
 
             if (propMap.HasUseValue)
             {
@@ -1345,7 +1331,7 @@ internal static class ExpressionBuilder
 
         foreach (var pm in childTypeMap.PropertyMaps)
         {
-            if (pm.OnlyAllowsNull) continue;
+            if (pm.MapsByConvention) continue;
             processedProps.Add(pm.DestinationProperty.Name);
             if (pm.Ignored) continue;
 
@@ -1889,7 +1875,7 @@ internal static class ExpressionBuilder
 
         foreach (var propMap in typeMap.EffectivePropertyMaps ?? typeMap.PropertyMaps)
         {
-            if (propMap.OnlyAllowsNull) continue;
+            if (propMap.MapsByConvention) continue;
             var propName = propMap.DestinationProperty.Name;
             processedDestProps.Add(propName);
             if (propMap.Ignored) continue;
@@ -2011,49 +1997,8 @@ internal static class ExpressionBuilder
             return (src, dest, ctx) => setter(dest, useVal);
         }
 
-        if (propMap.ValueResolverFactory != null)
-        {
-            var factory = propMap.ValueResolverFactory;
-            var readCurrent = GetCurrentValueReader(destProp);
-            var getter = propMap.SourceMemberName != null && srcDetails.ReadableByName.TryGetValue(propMap.SourceMemberName, out var resolverSrcProp)
-                ? GetOrBuildGetter(resolverSrcProp)
-                : null;
-            var destType = destProp.PropertyType;
-
-            return (src, dest, ctx) =>
-            {
-                if (ctx.ServiceProvider == null)
-                    throw new InvalidOperationException(
-                        "IMemberValueResolver requires DI. Use services.AddEggMapper() for dependency injection.");
-                var resolver = factory(ctx.ServiceProvider);
-                object? val;
-                try { val = resolver(src, dest, readCurrent(dest), ctx); }
-                catch (NullReferenceException) { val = null; }
-                setter(dest, MapResolvedValue(val, destType, ctx, conversions));
-            };
-        }
-
-        if (propMap.ContextResolver != null)
-        {
-            var resolver = propMap.ContextResolver;
-            var readCurrent = GetCurrentValueReader(destProp);
-            var condition = propMap.Condition;
-            var fullCondition = propMap.FullCondition;
-            var preCondition = propMap.PreCondition;
-            var destType = destProp.PropertyType;
-
-            return (src, dest, ctx) =>
-            {
-                if (preCondition != null && !preCondition(src)) return;
-                if (condition != null && !condition(src)) return;
-                if (fullCondition != null && !fullCondition(src, dest)) return;
-
-                object? val;
-                try { val = resolver(src, dest, readCurrent(dest), ctx); }
-                catch (NullReferenceException) { val = null; }
-                setter(dest, MapResolvedValue(val, destType, ctx, conversions));
-            };
-        }
+        if (propMap.MemberCondition != null)
+            return BuildMemberConditionAction(propMap, propMap.MemberCondition, srcDetails, compiledMaps, conversions);
 
         if (propMap.CustomResolver != null)
         {
@@ -2079,18 +2024,147 @@ internal static class ExpressionBuilder
             };
         }
 
-        if (propMap.SourceMemberName != null)
+        var readResolved = BuildResolverReader(propMap);
+        if (readResolved != null)
         {
-            srcDetails.ReadableByName.TryGetValue(propMap.SourceMemberName, out var srcProp);
-            if (srcProp == null) return null;
-            return BuildDirectPropAction(srcProp, destProp, propMap, compiledMaps, conversions);
+            var destType = destProp.PropertyType;
+            return (src, dest, ctx) =>
+            {
+                if (!ConditionsHold(propMap, src, dest)) return;
+                var value = readResolved(src, dest, ctx);
+                if (value == null && propMap.HasNullSubstitute) value = propMap.NullSubstitute;
+                setter(dest, MapResolvedValue(value, destType, ctx, conversions));
+            };
         }
 
-        srcDetails.ReadableByName.TryGetValue(destProp.Name, out var conventionSrcProp);
-        if (conventionSrcProp != null)
-            return BuildDirectPropAction(conventionSrcProp, destProp, propMap, compiledMaps, conversions);
+        srcDetails.ReadableByName.TryGetValue(propMap.SourceMemberName ?? destProp.Name, out var srcProp);
+        if (srcProp != null)
+            return BuildDirectPropAction(srcProp, destProp, propMap, compiledMaps, conversions);
 
-        return null;
+        return propMap.SourceMemberName == null
+            ? TryBuildFlattenedAction(destProp, srcDetails, compiledMaps, conversions, propMap)
+            : null;
+    }
+
+    private static bool ConditionsHold(PropertyMap propMap, object src, object dest)
+        => (propMap.PreCondition == null || propMap.PreCondition(src))
+            && (propMap.Condition == null || propMap.Condition(src))
+            && (propMap.FullCondition == null || propMap.FullCondition(src, dest));
+
+    private static Func<object, object, ResolutionContext, object?>? BuildResolverReader(PropertyMap propMap)
+    {
+        if (propMap.CustomResolver != null)
+        {
+            var resolver = propMap.CustomResolver;
+            return (src, dest, _) =>
+            {
+                try { return resolver(src, dest); }
+                catch (NullReferenceException) { return null; }
+            };
+        }
+
+        if (propMap.ContextResolver == null && propMap.ValueResolverFactory == null) return null;
+
+        var contextResolver = propMap.ContextResolver;
+        var resolverFactory = propMap.ValueResolverFactory;
+        var readCurrent = GetCurrentValueReader(propMap.DestinationProperty);
+        return (src, dest, ctx) =>
+        {
+            var resolver = contextResolver ?? CreateValueResolver(resolverFactory!, ctx);
+            var currentValue = readCurrent(dest);
+            try { return resolver(src, dest, currentValue, ctx); }
+            catch (NullReferenceException) { return null; }
+        };
+    }
+
+    private static Func<object, object?, object?, ResolutionContext, object?> CreateValueResolver(
+        Func<IServiceProvider, Func<object, object?, object?, ResolutionContext, object?>> resolverFactory,
+        ResolutionContext ctx)
+    {
+        if (ctx.ServiceProvider == null)
+            throw new InvalidOperationException(
+                "IMemberValueResolver requires DI. Use services.AddEggMapper() for dependency injection.");
+        return resolverFactory(ctx.ServiceProvider);
+    }
+
+    private static Action<object, object, ResolutionContext>? BuildMemberConditionAction(
+        PropertyMap propMap,
+        Func<object, object?, object?, bool> memberCondition,
+        TypeDetails srcDetails,
+        CompiledMapStore compiledMaps,
+        TypeConversionRegistry? conversions)
+    {
+        var destProp = propMap.DestinationProperty;
+        var destType = destProp.PropertyType;
+        var setter = GetOrBuildSetter(destProp);
+
+        Func<object?, ResolutionContext, object?>? mapValue = null;
+        var readValue = BuildResolverReader(propMap);
+        if (readValue == null)
+        {
+            var sourceMember = FindSourceMember(propMap, srcDetails);
+            if (sourceMember == null) return null;
+            var (readMember, sourceType) = sourceMember.Value;
+            mapValue = BuildValueMapper(sourceType, destType, compiledMaps, conversions);
+            if (mapValue == null) return null;
+            readValue = (src, _, _) => readMember(src);
+        }
+
+        return (src, dest, ctx) =>
+        {
+            if (!ConditionsHold(propMap, src, dest)) return;
+
+            var value = readValue(src, dest, ctx);
+            var substituted = value == null && propMap.HasNullSubstitute;
+            if (substituted) value = propMap.NullSubstitute;
+            if (!propMap.MemberConditionSeesMappedValue && !memberCondition(src, dest, value)) return;
+
+            var mapped = value == null || substituted || mapValue == null
+                ? MapResolvedValue(value, destType, ctx, conversions)
+                : mapValue(value, ctx);
+            if (propMap.MemberConditionSeesMappedValue && !memberCondition(src, dest, mapped)) return;
+
+            setter(dest, mapped);
+        };
+    }
+
+    private static (Func<object, object?> Read, Type Type)? FindSourceMember(PropertyMap propMap, TypeDetails srcDetails)
+    {
+        var destProp = propMap.DestinationProperty;
+        if (srcDetails.ReadableByName.TryGetValue(propMap.SourceMemberName ?? destProp.Name, out var srcProp))
+            return (GetOrBuildGetter(srcProp), srcProp.PropertyType);
+        if (propMap.SourceMemberName != null) return null;
+
+        var chain = TryGetFlattenedPropertyChain(destProp.Name, destProp.PropertyType, srcDetails);
+        if (chain == null || chain.Count < 2) return null;
+
+        var getters = BuildGetters(chain);
+        var leafType = chain[chain.Count - 1].PropertyType;
+        var valueWithoutParent = leafType.IsValueType ? Activator.CreateInstance(leafType) : null;
+        return (src => ReadChain(getters, src) ?? valueWithoutParent, leafType);
+    }
+
+    private sealed class MappedValue
+    {
+        public object? Source;
+        public object? Result;
+    }
+
+    private static Func<object?, ResolutionContext, object?>? BuildValueMapper(
+        Type sourceType, Type destType, CompiledMapStore compiledMaps, TypeConversionRegistry? conversions)
+    {
+        var mapInto = BuildDirectAction(
+            holder => ((MappedValue)holder).Source,
+            (holder, result) => ((MappedValue)holder).Result = result,
+            sourceType, destType, null, compiledMaps, conversions);
+        if (mapInto == null) return null;
+
+        return (value, ctx) =>
+        {
+            var holder = new MappedValue { Source = value };
+            mapInto(holder, holder, ctx);
+            return holder.Result;
+        };
     }
 
     private static Action<object, object, ResolutionContext>? BuildConventionAction(
@@ -2136,11 +2210,19 @@ internal static class ExpressionBuilder
         PropertyMap? propMap,
         CompiledMapStore compiledMaps,
         TypeConversionRegistry? conversions)
+        => BuildDirectAction(
+            GetOrBuildGetter(srcProp), GetOrBuildSetter(destProp), srcProp.PropertyType, destProp.PropertyType,
+            propMap, compiledMaps, conversions);
+
+    private static Action<object, object, ResolutionContext>? BuildDirectAction(
+        Func<object, object?> getter,
+        Action<object, object?> setter,
+        Type srcType,
+        Type destType,
+        PropertyMap? propMap,
+        CompiledMapStore compiledMaps,
+        TypeConversionRegistry? conversions)
     {
-        var getter = GetOrBuildGetter(srcProp);
-        var setter = GetOrBuildSetter(destProp);
-        var srcType = srcProp.PropertyType;
-        var destType = destProp.PropertyType;
         var condition = propMap?.Condition;
         var fullCondition = propMap?.FullCondition;
         var preCondition = propMap?.PreCondition;
@@ -2321,19 +2403,33 @@ internal static class ExpressionBuilder
         }
     }
 
+    private static Func<object, object?>[] BuildGetters(List<PropertyInfo> chain)
+    {
+        var getters = new Func<object, object?>[chain.Count];
+        for (int i = 0; i < chain.Count; i++)
+            getters[i] = GetOrBuildGetter(chain[i]);
+        return getters;
+    }
+
+    private static object? ReadChain(Func<object, object?>[] getters, object src)
+    {
+        object? current = src;
+        for (int i = 0; i < getters.Length && current != null; i++)
+            current = getters[i](current);
+        return current;
+    }
+
     private static Action<object, object, ResolutionContext>? TryBuildFlattenedAction(
         PropertyInfo destProp,
         TypeDetails srcDetails,
         CompiledMapStore compiledMaps,
-        TypeConversionRegistry? conversions)
+        TypeConversionRegistry? conversions,
+        PropertyMap? propMap = null)
     {
         var chain = TryGetFlattenedPropertyChain(destProp.Name, destProp.PropertyType, srcDetails);
         if (chain == null || chain.Count < 2) return null;
 
-        var getters = new Func<object, object?>[chain.Count];
-        for (int i = 0; i < chain.Count; i++)
-            getters[i] = GetOrBuildGetter(chain[i]);
-
+        var getters = BuildGetters(chain);
         var setter = GetOrBuildSetter(destProp);
         var destType = destProp.PropertyType;
         var leafType = chain[chain.Count - 1].PropertyType;
@@ -2343,15 +2439,15 @@ internal static class ExpressionBuilder
 
         return (src, dest, ctx) =>
         {
-            object? current = src;
-            for (int i = 0; i < getters.Length; i++)
+            if (propMap != null && !ConditionsHold(propMap, src, dest)) return;
+
+            var current = ReadChain(getters, src);
+            if (current == null)
             {
-                current = getters[i](current!);
-                if (current == null)
-                {
-                    setter(dest, emptyType == null ? defaultValue : CreateEmptyCollection(emptyType));
-                    return;
-                }
+                setter(dest, propMap is { HasNullSubstitute: true } ? propMap.NullSubstitute
+                    : emptyType == null ? defaultValue
+                    : CreateEmptyCollection(emptyType));
+                return;
             }
 
             if (destType.IsAssignableFrom(leafType))
@@ -2599,12 +2695,11 @@ internal static class ExpressionBuilder
 
         foreach (var propMap in typeMap.PropertyMaps)
         {
-            if (propMap.OnlyAllowsNull) continue;
+            if (propMap.MapsByConvention) continue;
             processedProps.Add(propMap.DestinationProperty.Name);
             if (propMap.Ignored) continue;
 
-            if (propMap.CustomResolver != null || propMap.ContextResolver != null
-                || propMap.ValueResolverFactory != null) continue;
+            if (propMap.HasResolver) continue;
 
             if (propMap.HasUseValue)
             {

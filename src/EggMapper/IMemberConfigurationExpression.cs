@@ -45,6 +45,15 @@ public interface IMemberConfigurationExpression<TSource, TDestination, TMember>
     /// <summary>Maps the member only when <paramref name="condition"/> returns true for the source and destination.</summary>
     void Condition(Func<TSource, TDestination, bool> condition);
 
+    /// <summary>
+    /// Maps the member only when <paramref name="condition"/> returns true for the source, the destination and the
+    /// member's value, after <c>NullSubstitute</c>. In <c>ForMember</c> the value is already mapped to the member's type,
+    /// so a null collection is seen as empty unless null collections are allowed. In <c>ForAllMembers</c> it is the source
+    /// value: <c>ForAllMembers(o =&gt; o.Condition((src, dest, value) =&gt; value != null))</c> keeps the destination's
+    /// values where the source has null.
+    /// </summary>
+    void Condition(Func<TSource, TDestination, TMember, bool> condition);
+
     /// <summary>Checks <paramref name="condition"/> before the member's value is resolved; skips the member when false.</summary>
     void PreCondition(Func<TSource, bool> condition);
 

@@ -391,22 +391,30 @@ public sealed class MapperConfiguration
             current = baseTypeMap;
         }
 
-        var winners = new Dictionary<string, PropertyMap>(StringComparer.OrdinalIgnoreCase);
+        var mostDerived = new Dictionary<string, PropertyMap>(StringComparer.OrdinalIgnoreCase);
+        var merged = new Dictionary<string, PropertyMap>(StringComparer.OrdinalIgnoreCase);
         foreach (var levelMap in chain)
+        {
             foreach (var propMap in levelMap.PropertyMaps)
-                if (!winners.ContainsKey(propMap.DestinationProperty.Name))
-                    winners[propMap.DestinationProperty.Name] = propMap;
+            {
+                var name = propMap.DestinationProperty.Name;
+                if (merged.TryGetValue(name, out var derived))
+                {
+                    merged[name] = derived.WithInherited(propMap);
+                    continue;
+                }
+                mostDerived[name] = propMap;
+                merged[name] = propMap;
+            }
+        }
 
         var ordered = new List<PropertyMap>();
-        var emitted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (int i = chain.Count - 1; i >= 0; i--)
         {
             foreach (var propMap in chain[i].PropertyMaps)
             {
                 var name = propMap.DestinationProperty.Name;
-                if (!ReferenceEquals(winners[name], propMap)) continue;
-                if (!emitted.Add(name)) continue;
-                ordered.Add(propMap);
+                if (ReferenceEquals(mostDerived[name], propMap)) ordered.Add(merged[name]);
             }
         }
 
@@ -618,6 +626,7 @@ public sealed class MapperConfiguration
             IncludeAllDerivedFlag     = template.IncludeAllDerivedFlag,
             BaseMapTypePair           = template.BaseMapTypePair,
             ValidationRules           = template.ValidationRules,
+            AllowNullCollections      = template.AllowNullCollections,
         };
 
         if (template.PropertyMaps.Count > 0)
@@ -629,24 +638,7 @@ public sealed class MapperConfiguration
                     .FirstOrDefault(p => p.Name == pm.DestinationProperty.Name);
                 if (closedDestProp == null) continue;
 
-                closedMap.PropertyMaps.Add(new PropertyMap
-                {
-                    DestinationProperty  = closedDestProp,
-                    Ignored              = pm.Ignored,
-                    CustomResolver       = pm.CustomResolver,
-                    ContextResolver      = pm.ContextResolver,
-                    Condition            = pm.Condition,
-                    FullCondition        = pm.FullCondition,
-                    PreCondition         = pm.PreCondition,
-                    NullSubstitute       = pm.NullSubstitute,
-                    HasNullSubstitute    = pm.HasNullSubstitute,
-                    UseValue             = pm.UseValue,
-                    HasUseValue          = pm.HasUseValue,
-                    UseDestinationValue  = pm.UseDestinationValue,
-                    AllowNull            = pm.AllowNull,
-                    SourceMemberName     = pm.SourceMemberName,
-                    ValueResolverFactory = pm.ValueResolverFactory,
-                });
+                closedMap.PropertyMaps.Add(pm.WithDestination(closedDestProp));
             }
         }
 
@@ -705,9 +697,7 @@ public sealed class MapperConfiguration
                 if (propMap?.Ignored == true) continue;
                 if (propMap?.HasUseValue == true) continue;
                 if (propMap?.UseDestinationValue == true) continue;
-                if (propMap?.CustomResolver != null) continue;
-                if (propMap?.ContextResolver != null) continue;
-                if (propMap?.ValueResolverFactory != null) continue;
+                if (propMap?.HasResolver == true) continue;
 
                 var sourceMemberName = propMap?.SourceMemberName ?? destProp.Name;
                 srcDetails.ReadableByName.TryGetValue(sourceMemberName, out var srcProp);

@@ -282,7 +282,7 @@ var dto = mapper.Map&lt;Result&lt;Order&gt;, ResultDto&lt;Order&gt;&gt;(result);
         <tbody>
           <tr><td><code>ForMember(dst =&gt; dst.Prop, opt =&gt; opt.MapFrom(...))</code></td><td>Custom source expression</td></tr>
           <tr><td><code>ForMember(dst =&gt; dst.Prop, opt =&gt; opt.Ignore())</code></td><td>Skip destination property</td></tr>
-          <tr><td><code>ForMember(dst =&gt; dst.Prop, opt =&gt; opt.Condition(s =&gt; ...))</code></td><td>Map only when predicate is true</td></tr>
+          <tr><td><code>ForMember(dst =&gt; dst.Prop, opt =&gt; opt.Condition(s =&gt; ...))</code></td><td>Map only when predicate is true. Also <code>(src, dst) =&gt; ...</code> and <code>(src, dst, member) =&gt; ...</code></td></tr>
           <tr><td><code>ForMember(dst =&gt; dst.Prop, opt =&gt; opt.PreCondition(s =&gt; ...))</code></td><td>Skip source read when predicate is false</td></tr>
           <tr><td><code>ForMember(dst =&gt; dst.Prop, opt =&gt; opt.NullSubstitute(value))</code></td><td>Use fallback when source is null</td></tr>
           <tr><td><code>ForMember(dst =&gt; dst.Prop, opt =&gt; opt.AllowNull())</code></td><td>Keep a null source collection or dictionary as null for this member</td></tr>
@@ -291,7 +291,7 @@ var dto = mapper.Map&lt;Result&lt;Order&gt;, ResultDto&lt;Order&gt;&gt;(result);
           <tr><td><code>BeforeMap(Action&lt;TSrc, TDst&gt;)</code></td><td>Hook called before any property is mapped</td></tr>
           <tr><td><code>AfterMap(Action&lt;TSrc, TDst&gt;)</code></td><td>Hook called after all properties are mapped</td></tr>
           <tr><td><code>MaxDepth(int depth)</code></td><td>Limit recursion depth for self-referencing types</td></tr>
-          <tr><td><code>IncludeBase&lt;TBaseSrc, TBaseDst&gt;()</code></td><td>Inherit the base type's mapping rules</td></tr>
+          <tr><td><code>IncludeBase&lt;TBaseSrc, TBaseDst&gt;()</code></td><td>Inherit the base type's mapping rules. A member option set here wins; the ones not set are inherited</td></tr>
           <tr><td><code>Validate(dst =&gt; dst.Prop, predicate, message)</code></td><td>Post-mapping validation rule</td></tr>
         </tbody>
       </table></div>
