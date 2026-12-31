@@ -152,7 +152,8 @@ convert automatically. `ProjectTo` maps enums by value.
 ## Null collections
 
 A null source collection or dictionary maps to an empty one, and a destination collection with no source member is set to
-empty when it is null. For update or PATCH models where null means "not provided", turn both off:
+empty when it is null. A null collection passed directly to `Map` also gives an empty one.
+For update or PATCH models where null means "not provided", turn both off:
 
 ```csharp compile
 var config = new MapperConfiguration(cfg =>

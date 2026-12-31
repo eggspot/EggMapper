@@ -1760,6 +1760,9 @@ internal static class ExpressionBuilder
     private static object? CreateNullSourceCollection(Type destType, TypeConversionRegistry? conversions)
         => KeepsNullCollection(destType, conversions) ? null : CreateEmptyCollection(destType);
 
+    internal static object? TryCreateNullSourceCollection(Type destType, TypeConversionRegistry? conversions)
+        => FindEmptyCollectionTypeForNullSource(destType, conversions) == null ? null : CreateEmptyCollection(destType);
+
     private static Expression BuildNullSourceCollectionExpr(
         Type destType, Type destElem, TypeConversionRegistry? conversions)
         => KeepsNullCollection(destType, conversions)
