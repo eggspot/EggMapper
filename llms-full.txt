@@ -169,7 +169,7 @@ var config = new MapperConfiguration(cfg =>
 ## Dependency injection
 
 ```csharp compile
-services.AddEggMapper(typeof(OrderItemDto).Assembly);
+services.AddEggMapper(typeof(OrderItemDto).Assembly); // or AddEggMapper(typeof(OrderItemDto))
 services.AddEggMapper(cfg => cfg.CreateMap<Order, OrderDto>());
 ```
 
@@ -204,7 +204,7 @@ public partial class OrderMapper
 | AutoMapper | EggMapper |
 |---|---|
 | `ProjectTo<D>(cfg)` | `ProjectTo<S, D>(cfg)` |
-| `services.AddAutoMapper(typeof(X))` | `services.AddEggMapper(typeof(X).Assembly)` |
+| `services.AddAutoMapper(typeof(X))` | `services.AddEggMapper(typeof(X))` |
 | `mapper.ConfigurationProvider` | keep the `MapperConfiguration` instance |
 | `ForPath(d => d.A.B, ...)` | not supported; map the nested object with its own `CreateMap` |
 | `ForCtorParam` | constructor parameters match source members by name; else `ConstructUsing` |
