@@ -103,11 +103,21 @@ public sealed class MapperConfiguration
     }
 
     public MapperConfiguration(Action<IMapperConfigurationExpression> configure)
+        : this(Configure(configure))
+    {
+    }
+
+    private static MapperConfigurationExpression Configure(Action<IMapperConfigurationExpression> configure)
+    {
+        var expr = new MapperConfigurationExpression();
+        configure(expr);
+        return expr;
+    }
+
+    internal MapperConfiguration(MapperConfigurationExpression expr)
     {
         Generation = System.Threading.Interlocked.Increment(ref _globalGeneration);
         _compiledMaps = new Execution.CompiledMapStore(this);
-        var expr = new MapperConfigurationExpression();
-        configure(expr);
         ShouldMapProperty = expr.GetShouldMapProperty();
         DefaultMaxDepth = expr.GetDefaultMaxDepth();
         _openGenericRegistrations = expr.GetOpenGenericTypeMaps();
