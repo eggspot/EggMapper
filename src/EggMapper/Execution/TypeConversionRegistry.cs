@@ -25,6 +25,8 @@ internal sealed class TypeConversionRegistry
     private readonly Dictionary<TypePair, Delegate> _converters;
     private readonly Dictionary<TypePair, EnumPairMapping> _enumPairs;
     private readonly HashSet<TypePair> _enumPairsWithConvertUsing;
+    private readonly bool _allowNullCollectionsByDefault;
+    private readonly HashSet<string>? _allowNullMembers;
 
     public TypeConversionRegistry(
         Dictionary<TypePair, Delegate> converters,
@@ -35,6 +37,7 @@ internal sealed class TypeConversionRegistry
     {
         DefaultEnumMapping = defaultEnumMapping;
         AllowNullCollections = allowNullCollections;
+        _allowNullCollectionsByDefault = allowNullCollections;
         InitializeUnmatchedCollections = initializeUnmatchedCollections;
         _converters = new Dictionary<TypePair, Delegate>(converters);
         _enumPairs = new Dictionary<TypePair, EnumPairMapping>();
@@ -55,6 +58,38 @@ internal sealed class TypeConversionRegistry
             }
         }
     }
+
+    private TypeConversionRegistry(TypeConversionRegistry root, bool allowNullCollections, HashSet<string>? allowNullMembers)
+    {
+        DefaultEnumMapping = root.DefaultEnumMapping;
+        InitializeUnmatchedCollections = root.InitializeUnmatchedCollections;
+        _allowNullCollectionsByDefault = root._allowNullCollectionsByDefault;
+        _converters = root._converters;
+        _enumPairs = root._enumPairs;
+        _enumPairsWithConvertUsing = root._enumPairsWithConvertUsing;
+        AllowNullCollections = allowNullCollections;
+        _allowNullMembers = allowNullMembers;
+    }
+
+    public TypeConversionRegistry ForMap(TypeMap typeMap)
+    {
+        var allowNullCollections = typeMap.AllowNullCollections ?? _allowNullCollectionsByDefault;
+        HashSet<string>? allowNullMembers = null;
+        foreach (var propMap in typeMap.EffectivePropertyMaps ?? typeMap.PropertyMaps)
+        {
+            if (!propMap.AllowNull) continue;
+            allowNullMembers ??= new HashSet<string>(StringComparer.Ordinal);
+            allowNullMembers.Add(propMap.DestinationProperty.Name);
+        }
+        return allowNullMembers == null && _allowNullMembers == null && allowNullCollections == AllowNullCollections
+            ? this
+            : new TypeConversionRegistry(this, allowNullCollections, allowNullMembers);
+    }
+
+    public TypeConversionRegistry ForMember(string destinationMember)
+        => !AllowNullCollections && _allowNullMembers != null && _allowNullMembers.Contains(destinationMember)
+            ? new TypeConversionRegistry(this, true, null)
+            : this;
 
     public EnumMappingMode DefaultEnumMapping { get; }
 

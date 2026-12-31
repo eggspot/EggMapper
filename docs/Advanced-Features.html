@@ -263,6 +263,21 @@ var dtos = mapper.Map&lt;List&lt;ProductDto&gt;&gt;(products);
         <li><code>InitializeUnmatchedCollections = false</code>: a destination collection with no matching source property is left untouched, like AutoMapper.</li>
       </ul>
 
+      <p>To keep <code>null</code> in fewer places, set <code>AllowNullCollections</code> in a <code>Profile</code> for its own maps, or call <code>AllowNull()</code> on one member. A nested map follows its own profile and members, not those of its parent:</p>
+
+      <pre><code class="language-csharp">public class SearchProfile : Profile
+{
+    public SearchProfile()
+    {
+        AllowNullCollections = true; // only the maps of this profile
+        CreateMap&lt;SearchFilter, SearchRequest&gt;();
+    }
+}
+
+// or only one member
+cfg.CreateMap&lt;SearchFilter, SearchRequest&gt;()
+    .ForMember(d =&gt; d.Locations, o =&gt; o.AllowNull());</code></pre>
+
       <hr>
 
       <h2>Conditional Mapping</h2>

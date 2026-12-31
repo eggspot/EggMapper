@@ -87,7 +87,7 @@ collections become new collections holding the same elements.
 ## Member options
 
 `ForMember(d => d.X, o => ...)`: `MapFrom(s => expr)`, `MapFrom("SourceName")`, `Ignore()`, `Condition(s => bool)`,
-`PreCondition(s => bool)`, `NullSubstitute(value)`, `UseValue(value)`, `UseDestinationValue()`,
+`PreCondition(s => bool)`, `NullSubstitute(value)`, `UseValue(value)`, `UseDestinationValue()`, `AllowNull()`,
 `MapFrom<TResolver, TSourceMember>(s => s.Member)` (resolver below). `ForPath(d => d.X, ...)` accepts only a top-level
 destination member; nested paths (`d => d.A.B`) are not supported (they throw, or set a
 top-level member with the same name). `ForAllOtherMembers(o => o.Ignore())` ignores everything not
@@ -160,6 +160,9 @@ var config = new MapperConfiguration(cfg =>
     cfg.CreateMap<Order, OrderDto>();
 });
 ```
+
+`AllowNullCollections = true` in a `Profile` constructor covers only the maps of that profile, and
+`ForMember(d => d.Items, o => o.AllowNull())` covers one member. Nested maps follow their own profile and members.
 
 ## Dependency injection
 

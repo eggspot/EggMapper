@@ -273,7 +273,7 @@ dotnet run --configuration Release -f net10.0 -- --filter * --exporters json mar
 - ✅ Before/After map hooks
 - ✅ Conditional mapping
 - ✅ Null substitution
-- ✅ Null source collection → empty destination collection (set `cfg.AllowNullCollections = true` to keep null)
+- ✅ Null source collection → empty destination collection (keep null with `AllowNullCollections` on the configuration or a profile, or `AllowNull()` on a member)
 - ✅ Unmatched destination collection properties auto-initialized to empty (top-level + nested inline maps); turn off with `cfg.InitializeUnmatchedCollections = false`
 - ✅ `Ignore()` on getter-only and non-public-setter properties; non-`Ignore()` ops throw at config time
 - ✅ Custom `IEnumerable` wrappers (e.g. `SelectList`) auto-constructed via cached interface-ctor lookup

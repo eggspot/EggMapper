@@ -6,6 +6,12 @@ public abstract class Profile
 
     public string ProfileName => GetType().Name;
 
+    /// <summary>
+    /// <see cref="IMapperConfigurationExpression.AllowNullCollections"/> for the maps of this profile only.
+    /// Null (the default) uses the value of the configuration the profile is added to.
+    /// </summary>
+    public bool? AllowNullCollections { get; set; }
+
     protected IMappingExpression<TSource, TDestination> CreateMap<TSource, TDestination>()
         => _cfg.CreateMap<TSource, TDestination>();
 
